@@ -30,7 +30,7 @@ final class VoteCooldown
         }
     }
 
-    public static function remaining(PDO $pdo, int $finalistId): int
+    public static function remaining(PDO $pdo, int $finalistId, array $deviceMetadata): int
     {
         $identity = [Security::ipHash(), Security::userAgentHash()];
         $now = (int) $pdo->query('SELECT UNIX_TIMESTAMP()')->fetchColumn();
@@ -69,7 +69,7 @@ final class VoteCooldown
             'finalist_id' => $finalistId,
             'release_at' => $now + self::SECONDS,
             'wait_seconds' => self::SECONDS,
-        ], 'visitor', null, 0, $pdo);
+        ] + $deviceMetadata, 'visitor', null, 0, $pdo);
         return self::SECONDS;
     }
 }

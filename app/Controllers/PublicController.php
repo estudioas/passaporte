@@ -12,6 +12,7 @@ use App\Core\Captcha;
 use App\Core\Config;
 use App\Core\Csrf;
 use App\Core\Database;
+use App\Core\DeviceProfile;
 use App\Core\Geo;
 use App\Core\Privacy;
 use App\Core\Response;
@@ -63,6 +64,7 @@ final class PublicController
     public function voting(): void
     {
         if (!$this->pageAvailable('voting')) return;
+        header('Accept-CH: Sec-CH-UA-Platform-Version, Sec-CH-UA-Model');
         $this->logPageView('voting');
         Schema::ensureFinalistImages();
         $pdo = Database::connection();
@@ -209,6 +211,9 @@ final class PublicController
             Audit::log('vote.rejected', ['reason' => 'terms_not_accepted'] + $attempt, 'visitor', null, 40);
             Response::json(['ok' => false, 'message' => 'Aceite o regulamento e o aviso de privacidade para confirmar.'], 422);
         }
+        $deviceProfile = DeviceProfile::fromRequest($_SERVER, $_POST);
+        $deviceMetadata = $deviceProfile === [] ? [] : ['device_profile' => $deviceProfile];
+        $attempt += $deviceMetadata;
         $verificationValid = Turnstile::configured()
             ? Turnstile::verify($_POST['turnstile_token'] ?? null, 'vote')
             : Captcha::verify('vote', $_POST['captcha_id'] ?? null, $_POST['captcha_answer'] ?? null);
@@ -266,7 +271,7 @@ final class PublicController
 
         $cooldownEnabled = Settings::bool('vote_cooldown_enabled');
         try {
-            $recordVote = static function (PDO $pdo) use ($finalistId, $risk, $signals, $elapsed, $cooldownEnabled): array {
+            $recordVote = static function (PDO $pdo) use ($finalistId, $risk, $signals, $elapsed, $cooldownEnabled, $deviceMetadata): array {
                 if (!Campaign::isVotingOpen()) {
                     return ['voting_closed' => true];
                 }
@@ -290,13 +295,13 @@ final class PublicController
                     $ipCount = $pdo->prepare('SELECT COUNT(*) FROM votes WHERE ip_hash = ?');
                     $ipCount->execute([Security::ipHash()]);
                     if ((int) $ipCount->fetchColumn() >= $limit) {
-                        Audit::log('vote.rejected', ['reason' => 'ip_limit', 'finalist_id' => $finalistId], 'visitor', null, 90, $pdo);
+                        Audit::log('vote.rejected', ['reason' => 'ip_limit', 'finalist_id' => $finalistId] + $deviceMetadata, 'visitor', null, 90, $pdo);
                         return ['ip_limit' => true];
                     }
                 }
 
                 if ($cooldownEnabled) {
-                    $remaining = VoteCooldown::remaining($pdo, $finalistId);
+                    $remaining = VoteCooldown::remaining($pdo, $finalistId, $deviceMetadata);
                     if ($remaining > 0) {
                         return ['retry_after' => $remaining];
                     }
@@ -322,7 +327,7 @@ final class PublicController
                     'status' => $status,
                     'terms_accepted' => true,
                     'terms_version' => '2026-11-20',
-                ], 'visitor', null, $risk, $pdo);
+                ] + $deviceMetadata, 'visitor', null, $risk, $pdo);
                 $pdo->prepare('UPDATE votes SET audit_event_id = ? WHERE id = ?')->execute([$eventId, $voteId]);
                 return ['duplicate' => false, 'receipt' => $receiptCode, 'status' => $status];
             };

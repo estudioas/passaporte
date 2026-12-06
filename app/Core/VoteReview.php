@@ -149,7 +149,7 @@ final class VoteReview
     {
         $stmt = Database::connection()->prepare(
             "SELECT v.receipt_code, v.confirmed_at, v.status, v.risk_score, v.risk_signals_json, "
-            . "v.review_notes, v.reviewed_at, JSON_UNQUOTE(JSON_EXTRACT(e.metadata_json, '$.status')) AS initial_status "
+            . "v.review_notes, v.reviewed_at, e.metadata_json, JSON_UNQUOTE(JSON_EXTRACT(e.metadata_json, '$.status')) AS initial_status "
             . 'FROM votes v JOIN votes anchor ON anchor.id = ? '
             . 'AND v.finalist_id = anchor.finalist_id AND v.ip_hash = anchor.ip_hash '
             . 'AND v.user_agent_hash = anchor.user_agent_hash '

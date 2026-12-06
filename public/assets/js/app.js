@@ -615,6 +615,11 @@
       }
       body.append('terms_accepted', '1');
       body.append('terms_version', '2026-11-20');
+      const {width, height} = window.screen || {};
+      if (Number.isFinite(width) && Number.isFinite(height)) {
+        body.append('screen_width', String(Math.round(width / 50) * 50));
+        body.append('screen_height', String(Math.round(height / 50) * 50));
+      }
       body.append('website', dialog.querySelector('[data-honeypot]')?.value || '');
       confirmButton.textContent = 'Confirmando…';
       try {

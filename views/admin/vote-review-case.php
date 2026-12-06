@@ -1,4 +1,5 @@
 <?php
+use App\Core\DeviceProfile;
 use App\Core\Security;
 use App\Core\VoteReview;
 
@@ -22,7 +23,7 @@ $statuses = ['valid' => 'Válido', 'review' => 'Em revisão', 'invalid' => 'Inva
                 <?= (int) $case['run_seconds'] ?> segundos, com até <?= VoteReview::PRIORITY_MAX_GAP_SECONDS ?> segundos entre votos consecutivos.</p>
         <?php endif; ?>
         <div class="table-wrap"><table>
-            <thead><tr><th scope="col">Data e hora</th><th scope="col">Desde o voto anterior</th><th scope="col">Comprovante</th><th scope="col">Situação na apuração</th><th scope="col">Risco</th><th scope="col">Sinais de risco</th><th scope="col">Motivo registrado</th></tr></thead>
+            <thead><tr><th scope="col">Data e hora</th><th scope="col">Desde o voto anterior</th><th scope="col">Comprovante</th><th scope="col">Perfil técnico informado</th><th scope="col">Situação na apuração</th><th scope="col">Risco</th><th scope="col">Sinais de risco</th><th scope="col">Motivo registrado</th></tr></thead>
             <tbody>
             <?php $previousTime = null; foreach ($votes as $vote): ?>
                 <?php
@@ -44,6 +45,7 @@ $statuses = ['valid' => 'Válido', 'review' => 'Em revisão', 'invalid' => 'Inva
                     <td><?= date('d/m/Y H:i:s', $currentTime) ?></td>
                     <td><?= $gap === null ? '—' : $gap . ' s' ?></td>
                     <td><code><?= $h($vote['receipt_code']) ?></code></td>
+                    <td><?= $h(DeviceProfile::describeEvent((string) $vote['metadata_json'])) ?></td>
                     <td><?= $h($statuses[$vote['status']] ?? $vote['status']) ?></td>
                     <td><span class="risk risk-<?= $score >= 60 ? 'high' : ($score >= 30 ? 'medium' : 'low') ?>"><?= $score ?></span></td>
                     <td><?= $h($summary !== '' ? $summary : 'Sem sinais registrados') ?></td>
