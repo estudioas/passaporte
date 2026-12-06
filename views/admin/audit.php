@@ -65,7 +65,7 @@
                         </small>
                     </td>
                     <td><small><?= $h($vote['device_description']) ?></small></td>
-                    <td><time datetime="<?= date(DATE_ATOM, $confirmedAt) ?>"><span class="audit-nowrap"><?= date('d/m/Y', $confirmedAt) ?></span><br><small><?= date('H:i', $confirmedAt) ?></small></time></td>
+                    <td><time class="audit-timestamp" datetime="<?= date(DATE_ATOM, $confirmedAt) ?>"><?= date('d/m/Y H:i', $confirmedAt) ?></time></td>
                     <td>
                         <?php if ($canReview): ?>
                             <form action="/admin/auditoria/voto" method="post" class="review-form">
