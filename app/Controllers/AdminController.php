@@ -721,6 +721,30 @@ final class AdminController
         ] + $simulation, 'admin/layout');
     }
 
+    public function voteReviewCase(): void
+    {
+        $user = Auth::requirePermission('audit');
+        $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $case = null;
+        if ($id !== false) {
+            foreach (VoteReview::report()['cases'] as $item) {
+                if ((int) $item['case_id'] === $id) {
+                    $case = $item;
+                    break;
+                }
+            }
+        }
+        if ($case === null) {
+            http_response_code(404);
+        }
+        View::render('admin/vote-review-case', [
+            'title' => 'Votos da sequência',
+            'user' => $user,
+            'case' => $case,
+            'votes' => $case === null ? [] : VoteReview::caseVotes($case),
+        ], 'admin/layout');
+    }
+
     public function audit(): void
     {
         $user = Auth::requirePermission('audit');

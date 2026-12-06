@@ -73,6 +73,19 @@ final class VoteReview
         return compact('ranking', 'cases');
     }
 
+    public static function caseVotes(array $case): array
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT v.receipt_code, v.confirmed_at, v.status, v.risk_score, v.risk_signals_json '
+            . 'FROM votes v JOIN votes anchor ON anchor.id = ? '
+            . 'AND v.finalist_id = anchor.finalist_id AND v.ip_hash = anchor.ip_hash '
+            . 'AND v.user_agent_hash = anchor.user_agent_hash '
+            . 'WHERE v.confirmed_at BETWEEN ? AND ? ORDER BY v.confirmed_at, v.id'
+        );
+        $stmt->execute([(int) $case['case_id'], $case['started_at'], $case['ended_at']]);
+        return $stmt->fetchAll();
+    }
+
     public static function simulate(array $ranking, array $cases, ?array $selection): array
     {
         $selected = $selection === null ? null : array_fill_keys(array_filter($selection, 'is_string'), true);

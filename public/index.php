@@ -57,6 +57,7 @@ $routes = [
         '/admin/finalistas' => [$admin, 'finalists'],
         '/admin/auditoria' => [$admin, 'audit'],
         '/admin/auditoria/revisao' => [$admin, 'voteReview'],
+        '/admin/auditoria/revisao/caso' => [$admin, 'voteReviewCase'],
         '/admin/auditoria/exportar' => [$admin, 'exportAudit'],
         '/admin/configuracoes' => [$admin, 'settings'],
         '/admin/permissoes' => [$admin, 'permissions'],

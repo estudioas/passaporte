@@ -56,7 +56,7 @@ $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($
                 <?php foreach ($cases as $case): $id = (int) $case['case_id']; ?>
                     <tr>
                         <td><input type="checkbox" name="casos[]" value="<?= $id ?>" aria-label="Simular retirada do caso <?= $id ?>" <?= $selected === null || isset($selected[$id]) ? 'checked' : '' ?>></td>
-                        <th scope="row">#<?= $id ?></th>
+                        <th scope="row"><a href="/admin/auditoria/revisao/caso?id=<?= $id ?>" aria-label="Ver votos do caso <?= $id ?>">#<?= $id ?></a></th>
                         <td><?= $h($case['project_title']) ?></td>
                         <td><?= $dateTime($case['started_at']) ?><br><?= $dateTime($case['ended_at']) ?></td>
                         <td><?= $number((int) $case['case_votes']) ?><br><small><?= $number((int) $case['case_valid']) ?> válidos · <?= $number((int) $case['case_review']) ?> em revisão · <?= $number((int) $case['case_invalid']) ?> invalidados</small></td>
