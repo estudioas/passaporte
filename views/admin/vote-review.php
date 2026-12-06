@@ -7,7 +7,44 @@ $number = static fn (int $value): string => number_format($value, 0, ',', '.');
 $share = static fn (float $value): string => number_format($value, 2, ',', '.') . '%';
 $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($value));
 ?>
-<section class="admin-panel">
+<section class="admin-panel" id="resumo">
+    <div class="panel-heading">
+        <div><span><?= $closingTotals === null ? 'Auditoria · acompanhamento' : 'Votação encerrada' ?></span><h2>Resumo da apuração</h2></div>
+        <small><?= $closingTotals === null ? 'Encerramento previsto' : 'Encerramento oficial' ?> em <?= $votingEnds->format('d/m/Y H:i:s') ?> · Brasília</small>
+    </div>
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Situação dos votos</th><?php if ($closingTotals !== null): ?><th scope="col">No encerramento</th><?php endif; ?><th scope="col">Agora</th></tr></thead>
+        <tbody>
+            <?php foreach (['registered' => 'Total de votos registrados', 'valid' => 'Votos válidos', 'held' => 'Retidos para decisão', 'invalidated' => 'Invalidados'] as $key => $label): ?>
+                <tr>
+                    <th scope="row"><?= $label ?></th>
+                    <?php if ($closingTotals !== null): ?><td><?= $number($closingTotals[$key]) ?></td><?php endif; ?>
+                    <td><strong><?= $number($totals[$key]) ?></strong></td>
+                </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table></div>
+    <?php if ($closingTotals !== null): ?>
+        <p>A coluna do encerramento usa o horário de confirmação e as decisões registradas no log até o fechamento. Decisões posteriores aparecem na coluna “Agora”.</p>
+        <?php $unknown = $closingTotals['registered'] - $closingTotals['valid'] - $closingTotals['held'] - $closingTotals['invalidated']; ?>
+        <?php if ($unknown > 0): ?><p><?= $number($unknown) ?> registros do encerramento têm situação histórica indisponível no log.</p><?php endif; ?>
+    <?php endif; ?>
+    <?php if ($totals['valid'] !== $officialTotal): ?>
+        <p>O ranking atual inclui <?= $number($officialTotal) ?> votos válidos de finalistas ativos.</p>
+    <?php endif; ?>
+    <p>O total registrado inclui votos válidos, retidos e invalidados. Uma invalidação altera a apuração e preserva o comprovante e o registro da decisão.</p>
+    <p><strong><?= $number($priorityCount) ?> casos prioritários com <?= $number($priorityValid) ?> votos válidos para conferir.</strong>
+        Esses votos já estão incluídos nos válidos. Cada caso reúne uma sequência de votos.</p>
+    <div class="campaign-links">
+        <a href="#fila">Abrir fila de conferência</a>
+        <a href="#simulacao">Comparar apuração e simulação</a>
+        <a href="/admin/auditoria?status=review#votos">Ver votos retidos</a>
+        <a href="/admin/auditoria?status=invalid#votos">Ver votos invalidados</a>
+    </div>
+</section>
+
+<details class="admin-panel"><summary><strong>Como interpretar a pontuação e decidir sobre um voto</strong></summary>
+<section>
     <div class="panel-heading">
         <div><span>Auditoria · somente consulta</span><h2>Critérios da fila de revisão</h2></div>
         <div class="campaign-links">
@@ -30,7 +67,7 @@ $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($
         <li>No <a href="/admin/auditoria#eventos">log de eventos</a>, escolha o período e filtre pelo IP, se tiver acesso a ele. Confira os registros de voto repetido e de rejeição para identificar as tentativas efetivamente bloqueadas.</li>
         <li>Considere se houve divulgação concentrada ou uso de rede compartilhada. Documente os registros conferidos, a evidência encontrada e a conclusão, mesmo que seja inconclusiva.</li>
     </ol>
-    <p>Mais de 20 eventos no mesmo IP em 10 minutos podem incluir acessos e outras requisições. O motivo de um alerta deve ser conferido nos tipos de evento do log.</p>
+    <p><strong>Exemplo de 55 pontos.</strong> São 25 pontos por mais de 20 eventos em 10 minutos no mesmo IP, somados a 30 pontos porque já existiam pelo menos três votos registrados com esse IP. Eventos podem incluir acessos e outras requisições. Para saber quantas tentativas de voto foram bloqueadas, confira os registros de rejeição e repetição no log.</p>
     <h3>Quando um voto fica fora da apuração?</h3>
     <dl>
         <dt><strong>Sinalizado na fila</strong></dt>
@@ -44,13 +81,23 @@ $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($
     <p>Vincule a cada voto afetado uma evidência verificável de violação do regulamento, como repetição atribuída à mesma pessoa por evidência independente ou automação comprovada. Registre a regra violada, a evidência e a justificativa. Faça a mesma análise para os três finalistas.</p>
     <p>IP compartilhado, assinatura de navegador, horários próximos ou concentração em um projeto justificam investigação. Se a análise não confirmar uma violação, mantenha o voto na apuração. A simulação é apenas uma estimativa do impacto.</p>
 </section>
+</details>
 
 <section class="admin-panel" id="simulacao">
     <div class="panel-heading"><div><span>Cenário hipotético</span><h2>Simulação do ranking</h2></div></div>
-    <p>Marque as sequências abaixo para simular a retirada dos votos válidos desses casos.
-        Ao abrir a página, todas as sequências estão selecionadas.</p>
+    <p>Compare a apuração oficial de agora com o cenário em que os votos válidos dos casos selecionados seriam retirados. A simulação é somente consulta.</p>
+    <?php if ($selectedCases > 0): ?>
+        <p><strong><?= $number($selectedCases) ?> casos na simulação · <?= $number($officialTotal - $simulatedTotal) ?> votos válidos retirados no cenário hipotético.</strong></p>
+    <?php else: ?>
+        <p>Nenhum caso selecionado. Escolha casos na fila ou simule todos os casos prioritários.</p>
+    <?php endif; ?>
+    <div class="campaign-links">
+        <a href="/admin/auditoria/revisao?simular=prioritarios#simulacao">Simular casos prioritários</a>
+        <a href="#fila">Escolher casos na fila</a>
+        <?php if ($selectedCases > 0): ?><a href="/admin/auditoria/revisao#simulacao">Limpar simulação</a><?php endif; ?>
+    </div>
     <div class="table-wrap"><table>
-        <thead><tr><th scope="col">Posição simulada</th><th scope="col">Finalista</th><th scope="col">Oficial</th><th scope="col">Retirados na simulação</th><th scope="col">Simulado</th></tr></thead>
+        <thead><tr><th scope="col">Posição simulada</th><th scope="col">Finalista</th><th scope="col">Apuração oficial atual</th><th scope="col">Retirados na simulação</th><th scope="col">Apuração simulada</th></tr></thead>
         <tbody>
         <?php $position = 0; $previousTotal = null; foreach ($ranking as $index => $row): ?>
             <?php if ($row['simulated'] !== $previousTotal) { $position = $index + 1; $previousTotal = $row['simulated']; } ?>
@@ -67,14 +114,14 @@ $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($
 </section>
 
 <section class="admin-panel" id="fila">
-    <div class="panel-heading"><div><span><?= $number(count($cases)) ?> casos</span><h2>Fila de revisão</h2></div></div>
+    <div class="panel-heading"><div><span><?= $number(count($cases)) ?> casos</span><h2>Fila de conferência manual</h2></div></div>
     <?php if (!$cases): ?>
         <p>Nenhuma sequência atende aos critérios neste momento.</p>
     <?php else: ?>
         <form method="get" action="/admin/auditoria/revisao#simulacao">
             <input type="hidden" name="simular" value="1">
             <div class="table-wrap"><table>
-                <thead><tr><th scope="col">Simular retirada</th><th scope="col">Caso</th><th scope="col">Triagem</th><th scope="col">Finalista</th><th scope="col">Primeiro e último voto</th><th scope="col">Votos registrados</th><th scope="col">Intervalos até 60 s</th><th scope="col">Confirmações de 8 a 20 s</th></tr></thead>
+                <thead><tr><th scope="col">Incluir na simulação</th><th scope="col">Caso</th><th scope="col">Triagem</th><th scope="col">Finalista</th><th scope="col">Primeiro e último voto</th><th scope="col">Votos registrados</th><th scope="col">Intervalos até 60 s</th><th scope="col">Confirmações de 8 a 20 s</th></tr></thead>
                 <tbody>
                 <?php foreach ($cases as $case): $id = (int) $case['case_id']; ?>
                     <tr>
@@ -92,7 +139,7 @@ $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($
                 <?php endforeach; ?>
                 </tbody>
             </table></div>
-            <p><button type="submit" class="button primary">Simular casos selecionados</button> <a href="/admin/auditoria/revisao#simulacao">Selecionar todos</a></p>
+            <p><button type="submit" class="button primary">Simular casos selecionados</button> <a href="/admin/auditoria/revisao?simular=todos#simulacao">Simular todos os casos</a></p>
         </form>
     <?php endif; ?>
 </section>

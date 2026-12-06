@@ -712,14 +712,25 @@ final class AdminController
     {
         $user = Auth::requirePermission('audit');
         $report = VoteReview::report();
-        $selection = ($_GET['simular'] ?? null) === '1'
-            ? (is_array($_GET['casos'] ?? null) ? $_GET['casos'] : [])
-            : null;
+        $priorityCases = array_filter($report['cases'], static fn (array $case): bool => $case['run_votes'] !== null);
+        $selection = match ($_GET['simular'] ?? null) {
+            '1' => is_array($_GET['casos'] ?? null) ? $_GET['casos'] : [],
+            'prioritarios' => array_map('strval', array_column($priorityCases, 'case_id')),
+            'todos' => null,
+            default => [],
+        };
+        $votingEnds = new \DateTimeImmutable((string) Config::get('campaign.voting_ends_at'));
+        $closingTotals = new \DateTimeImmutable('now') > $votingEnds ? VoteReview::closingTotals($votingEnds) : null;
         $simulation = VoteReview::simulate($report['ranking'], $report['cases'], $selection);
         View::render('admin/vote-review', [
-            'title' => 'Revisão de sequências',
+            'title' => 'Apuração e conferência manual',
             'user' => $user,
             'cases' => $report['cases'],
+            'totals' => $report['totals'],
+            'votingEnds' => $votingEnds,
+            'closingTotals' => $closingTotals,
+            'priorityCount' => count($priorityCases),
+            'priorityValid' => array_sum(array_column($priorityCases, 'case_valid')),
             'minVotes' => VoteReview::MIN_VOTES,
             'maxGap' => VoteReview::MAX_GAP_MINUTES,
         ] + $simulation, 'admin/layout');

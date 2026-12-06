@@ -67,21 +67,35 @@ final class VoteReview
             ), official AS (
                 SELECT finalist_id, COUNT(*) AS valid_votes FROM sequence
                 WHERE status = 'valid' GROUP BY finalist_id
+            ), totals AS (
+                SELECT COUNT(*) AS registered, COUNT(CASE WHEN status = 'review' THEN 1 END) AS held,
+                    COUNT(CASE WHEN status = 'invalid' THEN 1 END) AS invalidated,
+                    COUNT(CASE WHEN status = 'valid' THEN 1 END) AS valid
+                FROM votes
             )
-            SELECT f.id AS finalist_id, f.project_title, COALESCE(o.valid_votes, 0) AS valid_votes,
+            SELECT t.*, f.id AS finalist_id, f.project_title, COALESCE(o.valid_votes, 0) AS valid_votes,
                 c.case_id, c.started_at, c.ended_at, c.case_votes, c.case_valid,
                 c.case_review, c.case_invalid, c.quick_gaps, c.quick_confirmations, r.run_votes, r.run_seconds
-            FROM finalists f LEFT JOIN official o ON o.finalist_id = f.id
+            FROM totals t LEFT JOIN finalists f ON f.active = 1
+            LEFT JOIN official o ON o.finalist_id = f.id
             LEFT JOIN cases c ON c.finalist_id = f.id
             LEFT JOIN ranked_runs r ON r.finalist_id = c.finalist_id AND r.ip_hash <=> c.ip_hash
                 AND r.user_agent_hash <=> c.user_agent_hash AND r.case_group = c.case_group AND r.run_rank = 1
-            WHERE f.active = 1
             ORDER BY f.id, c.case_votes DESC, c.started_at, c.case_id
             SQL;
 
         $ranking = [];
         $cases = [];
         foreach (Database::connection()->query($sql)->fetchAll() as $row) {
+            $totals ??= [
+                'registered' => (int) $row['registered'],
+                'held' => (int) $row['held'],
+                'invalidated' => (int) $row['invalidated'],
+                'valid' => (int) $row['valid'],
+            ];
+            if ($row['finalist_id'] === null) {
+                continue;
+            }
             $id = (int) $row['finalist_id'];
             $ranking[$id] ??= [
                 'id' => $id,
@@ -98,7 +112,37 @@ final class VoteReview
             ?: ((int) $b['quick_gaps'] <=> (int) $a['quick_gaps'])
             ?: ((int) $a['case_id'] <=> (int) $b['case_id'])
         );
-        return compact('ranking', 'cases');
+        return compact('ranking', 'cases', 'totals');
+    }
+
+    public static function closingTotals(\DateTimeImmutable $ends): array
+    {
+        // The audit trail preserves the decision in force at closing, even after a later review.
+        $cutoff = $ends->modify('+1 second')->format('Y-m-d H:i:s');
+        $sql = <<<'SQL'
+            WITH decisions AS (
+                SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.vote_id')) AS UNSIGNED) AS vote_id,
+                    JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.status')) AS status,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY JSON_EXTRACT(metadata_json, '$.vote_id') ORDER BY id DESC
+                    ) AS decision_rank
+                FROM audit_events
+                WHERE event_type = 'admin.vote_reviewed' AND created_at < ?
+            ), at_closing AS (
+                SELECT COALESCE(d.status, JSON_UNQUOTE(JSON_EXTRACT(e.metadata_json, '$.status'))) AS status
+                FROM votes v
+                LEFT JOIN audit_events e ON e.id = v.audit_event_id
+                LEFT JOIN decisions d ON d.vote_id = v.id AND d.decision_rank = 1
+                WHERE v.confirmed_at < ?
+            )
+            SELECT COUNT(*) AS registered, COUNT(CASE WHEN status = 'valid' THEN 1 END) AS valid,
+                COUNT(CASE WHEN status = 'review' THEN 1 END) AS held,
+                COUNT(CASE WHEN status = 'invalid' THEN 1 END) AS invalidated
+            FROM at_closing
+            SQL;
+        $stmt = Database::connection()->prepare($sql);
+        $stmt->execute([$cutoff, $cutoff]);
+        return array_map('intval', $stmt->fetch());
     }
 
     public static function caseVotes(array $case): array
@@ -119,9 +163,11 @@ final class VoteReview
     public static function simulate(array $ranking, array $cases, ?array $selection): array
     {
         $selected = $selection === null ? null : array_fill_keys(array_filter($selection, 'is_string'), true);
+        $selectedCases = 0;
         $removed = [];
         foreach ($cases as $case) {
             if ($selected === null || isset($selected[$case['case_id']])) {
+                $selectedCases++;
                 $id = (int) $case['finalist_id'];
                 $removed[$id] = ($removed[$id] ?? 0) + (int) $case['case_valid'];
             }
@@ -138,6 +184,6 @@ final class VoteReview
         usort($ranking, static fn (array $a, array $b): int =>
             ($b['simulated'] <=> $a['simulated']) ?: ($a['id'] <=> $b['id'])
         );
-        return compact('ranking', 'selected', 'officialTotal', 'simulatedTotal');
+        return compact('ranking', 'selected', 'officialTotal', 'simulatedTotal', 'selectedCases');
     }
 }

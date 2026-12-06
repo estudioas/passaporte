@@ -1,5 +1,5 @@
 <?php use App\Core\Auth; use App\Core\Csrf; use App\Core\Security; $h=[Security::class,'h']; require __DIR__ . '/risk-summary.php'; ?>
-<div class="campaign-links"><a href="/admin/auditoria/pontuacao">Como funciona a pontuação de risco</a><a href="/admin/auditoria?alertas=campanha#eventos">Histórico de alertas da votação</a><a href="/admin/auditoria/revisao#fila">Conferência manual de sequências</a></div>
+<div class="campaign-links"><a href="/admin/auditoria/pontuacao">Como funciona a pontuação de risco</a><a href="/admin/auditoria?alertas=campanha#eventos">Histórico de alertas da votação</a><a href="/admin/auditoria/revisao#resumo">Resumo da apuração e conferência manual</a></div>
 <?php if ($chain !== null): ?>
 <section class="chain-status <?= $chain['valid']?'valid':'invalid' ?>"><strong><?= $chain['valid']?'Cadeia de auditoria íntegra':'Inconsistência detectada no evento #'.(int)($chain['event_id']??0) ?></strong></section>
 <?php else: ?><section class="admin-panel"><p>Logs encadeados preservados. A verificação completa é executada sob demanda para manter a navegação rápida.</p><div class="campaign-links"><a href="/admin/auditoria?verify=1">Verificar integridade de toda a cadeia</a><a href="/admin/analytics#mapa-votos">Abrir mapa e liderança por região</a></div></section><?php endif; ?>
