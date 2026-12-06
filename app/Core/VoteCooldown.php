@@ -11,7 +11,7 @@ final class VoteCooldown
 {
     public const EVENT = 'vote.cooldown';
     private const SECONDS = 30;
-    private const PREVIOUS_VOTES = 4;
+    private const PREVIOUS_VOTES = 2;
 
     public static function serialize(PDO $pdo, callable $vote): array
     {
