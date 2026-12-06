@@ -65,13 +65,48 @@ final class DeviceProfile
         ], static fn (string $value): bool => $value !== '');
     }
 
+    public static function forVotes(array $votes): array
+    {
+        $profiles = [];
+        $needsVisit = [];
+        foreach ($votes as $vote) {
+            $id = (int) $vote['id'];
+            $profile = self::readEvent((string) $vote['metadata_json']);
+            $profiles[$id] = $profile;
+            if (empty($profile['type']) || empty($profile['browser'])) {
+                $needsVisit[] = $id;
+            }
+        }
+
+        foreach (Analytics::priorVotingVisits($needsVisit) as $id => $visit) {
+            $fallback = ['type' => $visit['device_type']];
+            if ($visit['browser'] !== 'Outro') {
+                $fallback['browser'] = $visit['browser'];
+            }
+            $profiles[$id] += $fallback;
+        }
+
+        foreach ($votes as &$vote) {
+            $vote['device_description'] = self::describe($profiles[(int) $vote['id']]);
+        }
+        unset($vote);
+        return $votes;
+    }
+
     public static function describeEvent(string $metadataJson): string
+    {
+        return self::describe(self::readEvent($metadataJson));
+    }
+
+    private static function readEvent(string $metadataJson): array
     {
         $event = json_decode($metadataJson, true);
         $profile = $event['device_profile'] ?? null;
-        if (!is_array($profile)) {
-            return 'Não informado';
-        }
+        return is_array($profile) ? $profile : [];
+    }
+
+    private static function describe(array $profile): string
+    {
         $parts = [];
         foreach (['type', 'platform', 'browser', 'model', 'screen'] as $key) {
             if (is_string($profile[$key] ?? null) && $profile[$key] !== '') {

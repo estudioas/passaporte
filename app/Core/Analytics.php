@@ -404,6 +404,31 @@ final class Analytics
         ];
     }
 
+    public static function priorVotingVisits(array $voteIds): array
+    {
+        if ($voteIds === [] || Settings::get('analytics_schema_v1') !== '1') {
+            return [];
+        }
+
+        $visits = [];
+        foreach (array_chunk($voteIds, 250) as $batch) {
+            $placeholders = implode(', ', array_fill(0, count($batch), '?'));
+            $stmt = Database::connection()->prepare(
+                'SELECT v.id AS vote_id, visit.device_type, visit.browser '
+                . 'FROM votes v JOIN analytics_views visit ON visit.id = ('
+                . 'SELECT earlier.id FROM analytics_views earlier '
+                . "WHERE earlier.device_hash = v.device_hash AND earlier.path IN ('/votacao', '/votacao/') "
+                . 'AND earlier.created_at <= v.confirmed_at ORDER BY earlier.created_at DESC, earlier.id DESC LIMIT 1'
+                . ') WHERE v.id IN (' . $placeholders . ')'
+            );
+            $stmt->execute($batch);
+            foreach ($stmt->fetchAll() as $row) {
+                $visits[(int) $row['vote_id']] = $row;
+            }
+        }
+        return $visits;
+    }
+
     public static function eventDetails(array $row, bool $showIp = true): array
     {
         $metadata = json_decode((string) ($row['metadata_json'] ?? '{}'), true) ?: [];

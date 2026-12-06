@@ -1,5 +1,4 @@
 <?php
-use App\Core\DeviceProfile;
 use App\Core\Security;
 use App\Core\VoteReview;
 
@@ -45,7 +44,7 @@ $statuses = ['valid' => 'Válido', 'review' => 'Em revisão', 'invalid' => 'Inva
                     <td><?= date('d/m/Y H:i:s', $currentTime) ?></td>
                     <td><?= $gap === null ? '—' : $gap . ' s' ?></td>
                     <td><code><?= $h($vote['receipt_code']) ?></code></td>
-                    <td><?= $h(DeviceProfile::describeEvent((string) $vote['metadata_json'])) ?></td>
+                    <td><?= $h($vote['device_description']) ?></td>
                     <td><?= $h($statuses[$vote['status']] ?? $vote['status']) ?></td>
                     <td><span class="risk risk-<?= $score >= 60 ? 'high' : ($score >= 30 ? 'medium' : 'low') ?>"><?= $score ?></span></td>
                     <td><?= $h($summary !== '' ? $summary : 'Sem sinais registrados') ?></td>

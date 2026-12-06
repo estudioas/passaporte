@@ -11,6 +11,7 @@ use App\Core\Captcha;
 use App\Core\Config;
 use App\Core\Csrf;
 use App\Core\Database;
+use App\Core\DeviceProfile;
 use App\Core\Privacy;
 use App\Core\Response;
 use App\Core\Schema;
@@ -757,7 +758,7 @@ final class AdminController
             'title' => 'Votos da sequência',
             'user' => $user,
             'case' => $case,
-            'votes' => $case === null ? [] : VoteReview::caseVotes($case),
+            'votes' => $case === null ? [] : DeviceProfile::forVotes(VoteReview::caseVotes($case)),
         ], 'admin/layout');
     }
 
@@ -790,6 +791,7 @@ final class AdminController
         $stmt = $pdo->prepare('SELECT v.*, f.participant_name, f.project_title, a.metadata_json FROM votes v JOIN finalists f ON f.id = v.finalist_id LEFT JOIN audit_events a ON a.id = v.audit_event_id' . $clause . ' ORDER BY v.id DESC LIMIT 50 OFFSET ' . $votePager['offset']);
         $stmt->execute($params);
         $votes = array_map(static fn ($row) => Analytics::eventDetails($row, Auth::can('view_ips', $user)), $stmt->fetchAll());
+        $votes = DeviceProfile::forVotes($votes);
         $eventType = is_string($_GET['event'] ?? null) ? mb_substr(trim($_GET['event']), 0, 100) : '';
         $ip = is_string($_GET['ip'] ?? null) ? trim($_GET['ip']) : '';
         $range = Analytics::range($_GET);
