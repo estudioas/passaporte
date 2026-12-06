@@ -87,7 +87,7 @@ $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($
     <div class="panel-heading"><div><span>Cenário hipotético</span><h2>Simulação do ranking</h2></div></div>
     <p>Compare a apuração oficial de agora com o cenário em que os votos válidos dos casos selecionados seriam retirados. A simulação é somente consulta.</p>
     <?php if ($selectedCases > 0): ?>
-        <p><strong><?= $number($selectedCases) ?> casos na simulação · <?= $number($officialTotal - $simulatedTotal) ?> votos válidos retirados no cenário hipotético.</strong></p>
+        <p><strong><?= $number($selectedCases) ?> <?= $selectedCases === 1 ? 'caso' : 'casos' ?> na simulação · <?= $number($officialTotal - $simulatedTotal) ?> votos válidos retirados no cenário hipotético.</strong></p>
     <?php else: ?>
         <p>Nenhum caso selecionado. Escolha casos na fila ou simule todos os casos prioritários.</p>
     <?php endif; ?>
