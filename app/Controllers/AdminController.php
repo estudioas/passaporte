@@ -18,6 +18,7 @@ use App\Core\Security;
 use App\Core\Settings;
 use App\Core\Turnstile;
 use App\Core\View;
+use App\Core\VoteReview;
 use RuntimeException;
 use Throwable;
 
@@ -701,6 +702,23 @@ final class AdminController
         $pages = max(1, (int) ceil($total / $size));
         $page = max(1, min($pages, (int) ($_GET[$key] ?? 1)));
         return ['total' => $total, 'pages' => $pages, 'page' => $page, 'size' => $size, 'offset' => ($page - 1) * $size, 'key' => $key];
+    }
+
+    public function voteReview(): void
+    {
+        $user = Auth::requirePermission('audit');
+        $report = VoteReview::report();
+        $selection = ($_GET['simular'] ?? null) === '1'
+            ? (is_array($_GET['casos'] ?? null) ? $_GET['casos'] : [])
+            : null;
+        $simulation = VoteReview::simulate($report['ranking'], $report['cases'], $selection);
+        View::render('admin/vote-review', [
+            'title' => 'Revisão de sequências',
+            'user' => $user,
+            'cases' => $report['cases'],
+            'minVotes' => VoteReview::MIN_VOTES,
+            'maxGap' => VoteReview::MAX_GAP_MINUTES,
+        ] + $simulation, 'admin/layout');
     }
 
     public function audit(): void

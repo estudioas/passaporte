@@ -1,0 +1,72 @@
+<?php
+use App\Core\Security;
+
+$h = [Security::class, 'h'];
+$number = static fn (int $value): string => number_format($value, 0, ',', '.');
+$share = static fn (float $value): string => number_format($value, 2, ',', '.') . '%';
+$dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($value));
+?>
+<section class="admin-panel">
+    <div class="panel-heading">
+        <div><span>Auditoria · somente consulta</span><h2>Critérios da fila de revisão</h2></div>
+        <a href="/admin/auditoria#eventos">Voltar à auditoria</a>
+    </div>
+    <p>Uma sequência entra na fila quando reúne pelo menos <strong><?= $minVotes ?> votos registrados</strong>
+        para o mesmo finalista, com o mesmo IP e a mesma assinatura de navegador, sem intervalo maior
+        que <strong><?= $maxGap ?> minutos</strong> entre dois votos consecutivos. O mesmo critério vale para todos os finalistas ativos.</p>
+    <p>A fila começa pelas sequências com mais votos. Em caso de empate, aparecem primeiro as que têm
+        mais intervalos de até 60 segundos. A coluna de confirmações rápidas mostra quantos votos foram
+        confirmados entre 8 e 20 segundos após a abertura da página, quando esse tempo consta no log.</p>
+    <p>Os sinais orientam a revisão. Para descartar um voto, seria necessária evidência documentada
+        de violação das regras da campanha. IP compartilhado, assinatura de navegador e ritmo dos votos
+        são indícios e, sozinhos, não identificam a pessoa nem confirmam uso de aba anônima.</p>
+</section>
+
+<section class="admin-panel" id="simulacao">
+    <div class="panel-heading"><div><span>Cenário hipotético</span><h2>Simulação do ranking</h2></div></div>
+    <p>Marque as sequências abaixo para simular a retirada dos votos válidos desses casos.
+        Ao abrir a página, todas as sequências estão selecionadas.</p>
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Posição simulada</th><th scope="col">Finalista</th><th scope="col">Oficial</th><th scope="col">Retirados na simulação</th><th scope="col">Simulado</th></tr></thead>
+        <tbody>
+        <?php $position = 0; $previousTotal = null; foreach ($ranking as $index => $row): ?>
+            <?php if ($row['simulated'] !== $previousTotal) { $position = $index + 1; $previousTotal = $row['simulated']; } ?>
+            <tr>
+                <td><?= $position ?>º</td><th scope="row"><?= $h($row['project']) ?></th>
+                <td><?= $number($row['official']) ?> (<?= $share($row['officialPct']) ?>)</td>
+                <td><?= $number($row['removed']) ?></td>
+                <td><strong><?= $number($row['simulated']) ?> (<?= $share($row['simulatedPct']) ?>)</strong></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+        <tfoot><tr><td></td><th scope="row">Total</th><td><?= $number($officialTotal) ?></td><td><?= $number($officialTotal - $simulatedTotal) ?></td><td><?= $number($simulatedTotal) ?></td></tr></tfoot>
+    </table></div>
+</section>
+
+<section class="admin-panel" id="fila">
+    <div class="panel-heading"><div><span><?= $number(count($cases)) ?> casos</span><h2>Fila de revisão</h2></div></div>
+    <?php if (!$cases): ?>
+        <p>Nenhuma sequência atende aos critérios neste momento.</p>
+    <?php else: ?>
+        <form method="get" action="/admin/auditoria/revisao#simulacao">
+            <input type="hidden" name="simular" value="1">
+            <div class="table-wrap"><table>
+                <thead><tr><th scope="col">Simular retirada</th><th scope="col">Caso</th><th scope="col">Finalista</th><th scope="col">Primeiro e último voto</th><th scope="col">Votos registrados</th><th scope="col">Intervalos até 60 s</th><th scope="col">Confirmações de 8 a 20 s</th></tr></thead>
+                <tbody>
+                <?php foreach ($cases as $case): $id = (int) $case['case_id']; ?>
+                    <tr>
+                        <td><input type="checkbox" name="casos[]" value="<?= $id ?>" aria-label="Simular retirada do caso <?= $id ?>" <?= $selected === null || isset($selected[$id]) ? 'checked' : '' ?>></td>
+                        <th scope="row">#<?= $id ?></th>
+                        <td><?= $h($case['project_title']) ?></td>
+                        <td><?= $dateTime($case['started_at']) ?><br><?= $dateTime($case['ended_at']) ?></td>
+                        <td><?= $number((int) $case['case_votes']) ?><br><small><?= $number((int) $case['case_valid']) ?> válidos · <?= $number((int) $case['case_review']) ?> em revisão · <?= $number((int) $case['case_invalid']) ?> invalidados</small></td>
+                        <td><?= $number((int) $case['quick_gaps']) ?></td>
+                        <td><?= $number((int) $case['quick_confirmations']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+            <p><button type="submit" class="button primary">Simular casos selecionados</button> <a href="/admin/auditoria/revisao#simulacao">Selecionar todos</a></p>
+        </form>
+    <?php endif; ?>
+</section>

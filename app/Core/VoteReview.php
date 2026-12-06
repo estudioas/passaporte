@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Core;
+
+final class VoteReview
+{
+    public const MIN_VOTES = 4;
+    public const MAX_GAP_MINUTES = 10;
+
+    public static function report(): array
+    {
+        $minVotes = self::MIN_VOTES;
+        $maxGapSeconds = self::MAX_GAP_MINUTES * 60;
+        // One SELECT keeps the baseline and all case counts on the same snapshot.
+        $sql = <<<SQL
+            WITH sequence AS (
+                SELECT v.id, v.finalist_id, v.ip_hash, v.user_agent_hash, v.confirmed_at, v.status, v.audit_event_id,
+                    TIMESTAMPDIFF(SECOND, LAG(v.confirmed_at) OVER (
+                        PARTITION BY v.ip_hash, v.user_agent_hash, v.finalist_id ORDER BY v.confirmed_at, v.id
+                    ), v.confirmed_at) AS gap_seconds
+                FROM votes v JOIN finalists f ON f.id = v.finalist_id WHERE f.active = 1
+            ), grouped_votes AS (
+                SELECT sequence.*, SUM(CASE WHEN gap_seconds IS NULL OR gap_seconds > {$maxGapSeconds}
+                    THEN 1 ELSE 0 END) OVER (
+                        PARTITION BY ip_hash, user_agent_hash, finalist_id
+                        ORDER BY confirmed_at, id ROWS UNBOUNDED PRECEDING
+                    ) AS case_group
+                FROM sequence
+            ), cases AS (
+                SELECT g.finalist_id, g.ip_hash, g.user_agent_hash, g.case_group,
+                    MIN(g.id) AS case_id, MIN(g.confirmed_at) AS started_at, MAX(g.confirmed_at) AS ended_at,
+                    COUNT(*) AS case_votes, SUM(g.status = 'valid') AS case_valid,
+                    SUM(g.status = 'review') AS case_review, SUM(g.status = 'invalid') AS case_invalid,
+                    SUM(CASE WHEN gap_seconds <= 60 THEN 1 ELSE 0 END) AS quick_gaps,
+                    SUM(CASE WHEN CAST(JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.elapsed_seconds'))
+                        AS SIGNED) BETWEEN 8 AND 20 THEN 1 ELSE 0 END) AS quick_confirmations
+                FROM grouped_votes g
+                LEFT JOIN audit_events a ON a.id = g.audit_event_id
+                GROUP BY g.finalist_id, g.ip_hash, g.user_agent_hash, g.case_group
+                HAVING COUNT(*) >= {$minVotes}
+            ), official AS (
+                SELECT finalist_id, COUNT(*) AS valid_votes FROM sequence
+                WHERE status = 'valid' GROUP BY finalist_id
+            )
+            SELECT f.id AS finalist_id, f.project_title, COALESCE(o.valid_votes, 0) AS valid_votes,
+                c.case_id, c.started_at, c.ended_at, c.case_votes, c.case_valid,
+                c.case_review, c.case_invalid, c.quick_gaps, c.quick_confirmations
+            FROM finalists f LEFT JOIN official o ON o.finalist_id = f.id
+            LEFT JOIN cases c ON c.finalist_id = f.id WHERE f.active = 1
+            ORDER BY f.id, c.case_votes DESC, c.started_at, c.case_id
+            SQL;
+
+        $ranking = [];
+        $cases = [];
+        foreach (Database::connection()->query($sql)->fetchAll() as $row) {
+            $id = (int) $row['finalist_id'];
+            $ranking[$id] ??= [
+                'id' => $id,
+                'project' => $row['project_title'],
+                'official' => (int) $row['valid_votes'],
+            ];
+            if ($row['case_id'] !== null) {
+                $cases[] = $row;
+            }
+        }
+        usort($cases, static fn (array $a, array $b): int =>
+            ((int) $b['case_votes'] <=> (int) $a['case_votes'])
+            ?: ((int) $b['quick_gaps'] <=> (int) $a['quick_gaps'])
+            ?: ((int) $a['case_id'] <=> (int) $b['case_id'])
+        );
+        return compact('ranking', 'cases');
+    }
+
+    public static function simulate(array $ranking, array $cases, ?array $selection): array
+    {
+        $selected = $selection === null ? null : array_fill_keys(array_filter($selection, 'is_string'), true);
+        $removed = [];
+        foreach ($cases as $case) {
+            if ($selected === null || isset($selected[$case['case_id']])) {
+                $id = (int) $case['finalist_id'];
+                $removed[$id] = ($removed[$id] ?? 0) + (int) $case['case_valid'];
+            }
+        }
+        $officialTotal = array_sum(array_column($ranking, 'official'));
+        $simulatedTotal = $officialTotal - array_sum($removed);
+        foreach ($ranking as &$row) {
+            $row['removed'] = $removed[$row['id']] ?? 0;
+            $row['simulated'] = $row['official'] - $row['removed'];
+            $row['officialPct'] = $officialTotal > 0 ? $row['official'] * 100 / $officialTotal : 0;
+            $row['simulatedPct'] = $simulatedTotal > 0 ? $row['simulated'] * 100 / $simulatedTotal : 0;
+        }
+        unset($row);
+        usort($ranking, static fn (array $a, array $b): int =>
+            ($b['simulated'] <=> $a['simulated']) ?: ($a['id'] <=> $b['id'])
+        );
+        return compact('ranking', 'selected', 'officialTotal', 'simulatedTotal');
+    }
+}
