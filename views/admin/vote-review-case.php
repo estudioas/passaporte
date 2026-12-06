@@ -17,13 +17,20 @@ $statuses = ['valid' => 'Válido', 'review' => 'Em revisão', 'invalid' => 'Inva
     <?php else: ?>
         <p><strong><?= $h($case['project_title']) ?></strong> · <?= count($votes) ?> votos registrados · horário de Brasília</p>
         <div class="table-wrap"><table>
-            <thead><tr><th scope="col">Data e hora</th><th scope="col">Comprovante</th><th scope="col">Situação</th><th scope="col">Risco</th><th scope="col">Sinais de risco</th></tr></thead>
+            <thead><tr><th scope="col">Data e hora</th><th scope="col">Comprovante</th><th scope="col">Situação na apuração</th><th scope="col">Risco</th><th scope="col">Sinais de risco</th><th scope="col">Motivo registrado</th></tr></thead>
             <tbody>
             <?php foreach ($votes as $vote): ?>
                 <?php
                     $score = (int) $vote['risk_score'];
                     $signals = json_decode((string) $vote['risk_signals_json'], true);
                     $summary = $riskSummary($score, 'vote.confirmed', ['signals' => $signals]);
+                    $notes = trim((string) $vote['review_notes']);
+                    $reason = match ($vote['status']) {
+                        'valid' => 'Conta na apuração.',
+                        'invalid' => 'Fora da apuração por invalidação.',
+                        'review' => 'Temporariamente fora da apuração.',
+                        default => 'Situação não reconhecida.',
+                    };
                 ?>
                 <tr>
                     <td><?= date('d/m/Y H:i:s', strtotime($vote['confirmed_at'])) ?></td>
@@ -31,6 +38,21 @@ $statuses = ['valid' => 'Válido', 'review' => 'Em revisão', 'invalid' => 'Inva
                     <td><?= $h($statuses[$vote['status']] ?? $vote['status']) ?></td>
                     <td><span class="risk risk-<?= $score >= 60 ? 'high' : ($score >= 30 ? 'medium' : 'low') ?>"><?= $score ?></span></td>
                     <td><?= $h($summary !== '' ? $summary : 'Sem sinais registrados') ?></td>
+                    <td>
+                        <?= $h($reason) ?>
+                        <?php if ($notes !== ''): ?>
+                            <br><strong>Nota da revisão:</strong> <?= nl2br($h($notes)) ?>
+                        <?php elseif ($vote['reviewed_at'] || $vote['status'] === 'invalid'): ?>
+                            <br>Sem justificativa de revisão registrada.
+                        <?php elseif ($vote['status'] === 'review'): ?>
+                            <br><?= $vote['initial_status'] === 'review' && $score >= 60
+                                ? 'Revisão automática ao registrar o voto: 60 pontos ou mais.'
+                                : 'Motivo da revisão não registrado.' ?>
+                        <?php endif; ?>
+                        <?php if ($vote['reviewed_at']): ?>
+                            <br><small>Revisado em <?= date('d/m/Y H:i:s', strtotime($vote['reviewed_at'])) ?></small>
+                        <?php endif; ?>
+                    </td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

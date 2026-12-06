@@ -76,10 +76,12 @@ final class VoteReview
     public static function caseVotes(array $case): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT v.receipt_code, v.confirmed_at, v.status, v.risk_score, v.risk_signals_json '
+            "SELECT v.receipt_code, v.confirmed_at, v.status, v.risk_score, v.risk_signals_json, "
+            . "v.review_notes, v.reviewed_at, JSON_UNQUOTE(JSON_EXTRACT(e.metadata_json, '$.status')) AS initial_status "
             . 'FROM votes v JOIN votes anchor ON anchor.id = ? '
             . 'AND v.finalist_id = anchor.finalist_id AND v.ip_hash = anchor.ip_hash '
             . 'AND v.user_agent_hash = anchor.user_agent_hash '
+            . 'LEFT JOIN audit_events e ON e.id = v.audit_event_id '
             . 'WHERE v.confirmed_at BETWEEN ? AND ? ORDER BY v.confirmed_at, v.id'
         );
         $stmt->execute([(int) $case['case_id'], $case['started_at'], $case['ended_at']]);

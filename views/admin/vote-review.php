@@ -17,9 +17,18 @@ $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($
     <p>A fila começa pelas sequências com mais votos. Em caso de empate, aparecem primeiro as que têm
         mais intervalos de até 60 segundos. A coluna de confirmações rápidas mostra quantos votos foram
         confirmados entre 8 e 20 segundos após a abertura da página, quando esse tempo consta no log.</p>
-    <p>Os sinais orientam a revisão. Para descartar um voto, seria necessária evidência documentada
-        de violação das regras da campanha. IP compartilhado, assinatura de navegador e ritmo dos votos
-        são indícios e, sozinhos, não identificam a pessoa nem confirmam uso de aba anônima.</p>
+    <h3>Quando um voto fica fora da apuração?</h3>
+    <dl>
+        <dt><strong>Sinalizado na fila</strong></dt>
+        <dd>O voto pertence a uma sequência que merece análise. Se estiver válido, continua na apuração.</dd>
+        <dt><strong>Em revisão · retenção temporária</strong></dt>
+        <dd>O voto fica fora da apuração enquanto aguarda decisão. Na entrada, a regra automática encaminha para revisão votos com 60 pontos ou mais.</dd>
+        <dt><strong>Invalidado · excluído da apuração</strong></dt>
+        <dd>O voto fica fora da apuração por decisão registrada. Abra o caso para ver a justificativa, quando disponível.</dd>
+    </dl>
+    <h3>Critério recomendado para descarte</h3>
+    <p>Vincule a cada voto afetado uma evidência verificável de violação do regulamento, como repetição atribuída à mesma pessoa por evidência independente ou automação comprovada. Registre a regra violada, a evidência e a justificativa. Faça a mesma análise para os três finalistas.</p>
+    <p>IP compartilhado, assinatura de navegador, horários próximos ou concentração em um projeto justificam investigação. Se a análise não confirmar uma violação, mantenha o voto na apuração. A simulação é apenas uma estimativa do impacto.</p>
 </section>
 
 <section class="admin-panel" id="simulacao">
