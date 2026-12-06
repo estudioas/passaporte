@@ -29,17 +29,19 @@
     <a href="/admin/auditoria#eventos">Limpar</a>
 </form>
 <div class="table-wrap">
-    <h3>Tentativas bloqueadas por finalista</h3>
-    <p>Rejeições e tentativas de voto repetido no filtro atual do log. Esses eventos ficam fora da apuração.</p>
+    <h3>Tentativas bloqueadas e pausas por finalista</h3>
+    <p>Os totais refletem o filtro atual. Uma pausa temporária é registrada uma vez por acionamento e permite uma nova confirmação ao terminar.</p>
+    <p><a href="/admin/auditoria?event=vote.cooldown#eventos">Ver pausas temporárias no log</a></p>
     <table>
-        <thead><tr><th scope="col">Finalista</th><th scope="col">Tentativas bloqueadas</th></tr></thead>
+        <thead><tr><th scope="col">Finalista</th><th scope="col">Tentativas bloqueadas</th><th scope="col">Pausas temporárias</th></tr></thead>
         <tbody>
         <?php foreach ($finalists as $finalist): ?>
             <?php $blocked = $blockedByFinalist[$finalist['id']] ?? 0; ?>
-            <?php if (!(int) $finalist['active'] && $blocked === 0) continue; ?>
-            <tr><th scope="row"><?= $h($finalist['project_title']) ?></th><td><?= number_format($blocked, 0, ',', '.') ?></td></tr>
+            <?php $cooldowns = $cooldownsByFinalist[$finalist['id']] ?? 0; ?>
+            <?php if (!(int) $finalist['active'] && $blocked === 0 && $cooldowns === 0) continue; ?>
+            <tr><th scope="row"><?= $h($finalist['project_title']) ?></th><td><?= number_format($blocked, 0, ',', '.') ?></td><td><?= number_format($cooldowns, 0, ',', '.') ?></td></tr>
         <?php endforeach; ?>
-            <tr><th scope="row">Sem finalista identificado</th><td><?= number_format($blockedUnassigned, 0, ',', '.') ?></td></tr>
+            <tr><th scope="row">Sem finalista identificado</th><td><?= number_format($blockedUnassigned, 0, ',', '.') ?></td><td>—</td></tr>
         </tbody>
     </table>
 </div>

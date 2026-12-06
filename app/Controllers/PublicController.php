@@ -20,6 +20,7 @@ use App\Core\Security;
 use App\Core\Settings;
 use App\Core\Turnstile;
 use App\Core\View;
+use App\Core\VoteCooldown;
 use PDO;
 use RuntimeException;
 use Throwable;
@@ -234,8 +235,8 @@ final class PublicController
             $signals[] = 'missing_accept_language';
         }
         $pdo = Database::connection();
-        $velocity = $pdo->prepare('SELECT COUNT(*) FROM audit_events WHERE ip_hash = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 10 MINUTE)');
-        $velocity->execute([Security::ipHash()]);
+        $velocity = $pdo->prepare('SELECT COUNT(*) FROM audit_events WHERE ip_hash = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 10 MINUTE) AND event_type <> ?');
+        $velocity->execute([Security::ipHash(), VoteCooldown::EVENT]);
         if ((int) $velocity->fetchColumn() > 20) {
             $risk += 25;
             $signals[] = 'high_request_velocity';
@@ -263,8 +264,12 @@ final class PublicController
             Response::json(['ok' => false, 'message' => 'Escolha um projeto finalista.'], 422);
         }
 
+        $cooldownEnabled = Settings::bool('vote_cooldown_enabled');
         try {
-            $result = Database::transaction(function (PDO $pdo) use ($finalistId, $risk, $signals, $elapsed): array {
+            $recordVote = static function (PDO $pdo) use ($finalistId, $risk, $signals, $elapsed, $cooldownEnabled): array {
+                if (!Campaign::isVotingOpen()) {
+                    return ['voting_closed' => true];
+                }
                 $candidate = $pdo->prepare('SELECT id, slug, participant_name, project_title FROM finalists WHERE id = ? AND active = 1 FOR UPDATE');
                 $candidate->execute([$finalistId]);
                 $finalist = $candidate->fetch();
@@ -287,6 +292,13 @@ final class PublicController
                     if ((int) $ipCount->fetchColumn() >= $limit) {
                         Audit::log('vote.rejected', ['reason' => 'ip_limit', 'finalist_id' => $finalistId], 'visitor', null, 90, $pdo);
                         return ['ip_limit' => true];
+                    }
+                }
+
+                if ($cooldownEnabled) {
+                    $remaining = VoteCooldown::remaining($pdo, $finalistId);
+                    if ($remaining > 0) {
+                        return ['retry_after' => $remaining];
                     }
                 }
 
@@ -313,7 +325,8 @@ final class PublicController
                 ], 'visitor', null, $risk, $pdo);
                 $pdo->prepare('UPDATE votes SET audit_event_id = ? WHERE id = ?')->execute([$eventId, $voteId]);
                 return ['duplicate' => false, 'receipt' => $receiptCode, 'status' => $status];
-            });
+            };
+            $result = $cooldownEnabled ? VoteCooldown::serialize($pdo, $recordVote) : Database::transaction($recordVote);
         } catch (RuntimeException $e) {
             Response::json(['ok' => false, 'message' => $e->getMessage()], 409);
         } catch (Throwable $e) {
@@ -321,6 +334,21 @@ final class PublicController
             Response::json(['ok' => false, 'message' => 'Não foi possível registrar o voto. Tente novamente.'], 500);
         }
 
+        if (isset($result['retry_after'])) {
+            $retryAfter = (int) $result['retry_after'];
+            $wait = $retryAfter . ($retryAfter === 1 ? ' segundo' : ' segundos');
+            header('Cache-Control: no-store');
+            header('Retry-After: ' . $retryAfter);
+            Response::json([
+                'ok' => false,
+                'retry_after' => $retryAfter,
+                'message' => "Atenção: houve várias confirmações de voto em pouco tempo nesta conexão. A pausa foi registrada na auditoria. Aguarde {$wait} e confirme novamente. Sua escolha está mantida.",
+            ], 429);
+        }
+        if (!empty($result['voting_closed'])) {
+            Audit::log('vote.rejected', ['reason' => 'period'] + $attempt, 'visitor');
+            Response::json(['ok' => false, 'message' => 'A votação não está aberta neste momento.'], 403);
+        }
         if (!empty($result['ip_limit'])) {
             Response::json(['ok' => false, 'message' => 'Limite de votos desta rede atingido.'], 409);
         }

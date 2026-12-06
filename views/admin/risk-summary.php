@@ -21,6 +21,7 @@ $riskSummary = static function (int $score, string $eventType, array $metadata):
         'upload_validation' => 'Arquivos não passaram na validação',
     ];
     $eventLabels = [
+        'vote.cooldown' => 'Pausa temporária por confirmações em sequência no mesmo IP e assinatura de navegador',
         'vote.duplicate' => 'Tentativa repetida bloqueada',
         'admin.login_failed' => 'Falha na autenticação do painel',
         'admin.login_blocked' => 'Acesso bloqueado por excesso de tentativas',

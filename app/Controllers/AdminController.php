@@ -19,6 +19,7 @@ use App\Core\Settings;
 use App\Core\Turnstile;
 use App\Core\View;
 use App\Core\VoteReview;
+use App\Core\VoteCooldown;
 use RuntimeException;
 use Throwable;
 
@@ -815,7 +816,7 @@ final class AdminController
         $finalistTitles = array_column($finalists, 'project_title', 'id');
         $attemptedIds = [];
         foreach ($events as $index => $event) {
-            if (in_array($event['event_type'], ['vote.rejected', 'vote.duplicate'], true)) {
+            if (in_array($event['event_type'], ['vote.rejected', 'vote.duplicate', VoteCooldown::EVENT], true)) {
                 $metadata = json_decode($event['metadata_json'], true);
                 $id = $metadata['finalist_id'] ?? null;
                 if (is_int($id) && $id > 0) {
@@ -824,23 +825,26 @@ final class AdminController
             }
         }
         $stmt = $pdo->prepare(
-            "SELECT JSON_EXTRACT(metadata_json, '$.finalist_id') AS finalist_id, COUNT(*) AS total "
+            "SELECT JSON_EXTRACT(metadata_json, '$.finalist_id') AS finalist_id, event_type, COUNT(*) AS total "
             . 'FROM audit_events' . $clause
-            . " AND event_type IN ('vote.rejected', 'vote.duplicate') GROUP BY finalist_id"
+            . " AND event_type IN ('vote.rejected', 'vote.duplicate', ?) GROUP BY finalist_id, event_type"
         );
-        $stmt->execute($params);
+        $stmt->execute([...$params, VoteCooldown::EVENT]);
         $blockedByFinalist = [];
         $blockedUnassigned = 0;
+        $cooldownsByFinalist = [];
         foreach ($stmt->fetchAll() as $row) {
             $id = (string) $row['finalist_id'];
-            if (isset($finalistTitles[$id])) {
-                $blockedByFinalist[$id] = (int) $row['total'];
+            if ($row['event_type'] === VoteCooldown::EVENT) {
+                $cooldownsByFinalist[$id] = (int) $row['total'];
+            } elseif (isset($finalistTitles[$id])) {
+                $blockedByFinalist[$id] = ($blockedByFinalist[$id] ?? 0) + (int) $row['total'];
             } else {
                 $blockedUnassigned += (int) $row['total'];
             }
         }
         $chain = ($_GET['verify'] ?? '') === '1' ? Audit::verifyChain() : null;
-        View::render('admin/audit', compact('user', 'votes', 'events', 'chain', 'votePager', 'eventPager', 'range', 'eventType', 'ip', 'alertMode', 'eventHighRisk', 'attemptedIds', 'finalistTitles', 'finalists', 'blockedByFinalist', 'blockedUnassigned') + ['title' => 'Auditoria', 'filters' => compact('status', 'risk')], 'admin/layout');
+        View::render('admin/audit', compact('user', 'votes', 'events', 'chain', 'votePager', 'eventPager', 'range', 'eventType', 'ip', 'alertMode', 'eventHighRisk', 'attemptedIds', 'finalistTitles', 'finalists', 'blockedByFinalist', 'blockedUnassigned', 'cooldownsByFinalist') + ['title' => 'Auditoria', 'filters' => compact('status', 'risk')], 'admin/layout');
     }
 
     public function updateVote(): never

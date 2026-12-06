@@ -463,6 +463,7 @@
     let selectedId = null;
     let selectedSocialUrl = '';
     let captchaId = null;
+    let cooldownUntil = 0;
     const feedback = dialog.querySelector('[data-vote-feedback]');
     const confirmButton = dialog.querySelector('[data-confirm-vote]');
     const captchaInput = dialog.querySelector('#vote-captcha');
@@ -474,9 +475,10 @@
     let turnstileReject = null;
     let turnstileTimer = null;
 
-    const loadCaptcha = async () => {
+    const loadCaptcha = async (clearFeedback = true) => {
       if (usesTurnstile || !captchaInput) return;
-      feedback.textContent = '';
+      if (clearFeedback) feedback.textContent = '';
+      captchaId = null;
       captchaInput.value = '';
       dialog.querySelector('[data-captcha-question]').textContent = 'Carregando verificação…';
       try {
@@ -487,6 +489,26 @@
       } catch (_) {
         feedback.textContent = 'Não foi possível carregar a verificação. Feche e tente novamente.';
       }
+    };
+
+    const startCooldown = (seconds, message) => {
+      cooldownUntil = Date.now() + seconds * 1000;
+      feedback.textContent = message;
+      confirmButton.disabled = true;
+      const tick = async () => {
+        const remaining = Math.ceil((cooldownUntil - Date.now()) / 1000);
+        if (remaining > 0) {
+          confirmButton.textContent = `Aguarde ${remaining} s`;
+          window.setTimeout(tick, 250);
+          return;
+        }
+        feedback.textContent = 'Você já pode confirmar seu voto novamente.';
+        await loadCaptcha(false);
+        confirmButton.textContent = 'Confirmar voto';
+        cooldownUntil = 0;
+        confirmButton.disabled = false;
+      };
+      tick();
     };
 
     const turnstileToken = async () => {
@@ -552,7 +574,7 @@
       dialog.querySelector('[data-vote-success]').hidden = true;
       if (termsInput) termsInput.checked = false;
       dialog.showModal();
-      if (usesTurnstile) termsInput?.focus();
+      if (usesTurnstile || cooldownUntil) termsInput?.focus();
       else {
         await loadCaptcha();
         captchaInput?.focus();
@@ -598,6 +620,10 @@
       try {
         const response = await fetch('/api/vote', { method: 'POST', body, headers: { Accept: 'application/json' } });
         const data = await response.json();
+        if (response.status === 429 && Number.isInteger(data.retry_after) && data.retry_after > 0) {
+          startCooldown(data.retry_after, data.message);
+          return;
+        }
         if (!response.ok) {
           feedback.textContent = data.message || 'Não foi possível confirmar.';
           if (!data.duplicate) {
@@ -631,8 +657,10 @@
       } catch (_) {
         feedback.textContent = 'A conexão falhou. Seu voto não foi confirmado; tente novamente.';
       } finally {
-        confirmButton.disabled = false;
-        confirmButton.textContent = 'Confirmar voto';
+        if (!cooldownUntil) {
+          confirmButton.disabled = false;
+          confirmButton.textContent = 'Confirmar voto';
+        }
       }
     });
   }
