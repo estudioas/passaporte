@@ -9,7 +9,10 @@ $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($
 <section class="admin-panel">
     <div class="panel-heading">
         <div><span>Auditoria · somente consulta</span><h2>Critérios da fila de revisão</h2></div>
-        <a href="/admin/auditoria#eventos">Voltar à auditoria</a>
+        <div class="campaign-links">
+            <a href="/admin/auditoria/pontuacao">Como funciona a pontuação de risco</a>
+            <a href="/admin/auditoria#eventos">Voltar à auditoria</a>
+        </div>
     </div>
     <p>Uma sequência entra na fila quando reúne pelo menos <strong><?= $minVotes ?> votos registrados</strong>
         para o mesmo finalista, com o mesmo IP e a mesma assinatura de navegador, sem intervalo maior

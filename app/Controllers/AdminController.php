@@ -745,6 +745,12 @@ final class AdminController
         ], 'admin/layout');
     }
 
+    public function auditRiskGuide(): void
+    {
+        $user = Auth::requirePermission('audit');
+        View::render('admin/audit-risk-guide', ['title' => 'Como funciona a pontuação', 'user' => $user], 'admin/layout');
+    }
+
     public function audit(): void
     {
         $user = Auth::requirePermission('audit');

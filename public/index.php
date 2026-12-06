@@ -56,6 +56,7 @@ $routes = [
         '/admin/api/ranking' => [$admin, 'liveRanking'],
         '/admin/finalistas' => [$admin, 'finalists'],
         '/admin/auditoria' => [$admin, 'audit'],
+        '/admin/auditoria/pontuacao' => [$admin, 'auditRiskGuide'],
         '/admin/auditoria/revisao' => [$admin, 'voteReview'],
         '/admin/auditoria/revisao/caso' => [$admin, 'voteReviewCase'],
         '/admin/auditoria/exportar' => [$admin, 'exportAudit'],
