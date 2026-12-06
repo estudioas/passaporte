@@ -27,7 +27,7 @@
         <table class="audit-votes-table">
             <colgroup>
                 <col class="audit-col-receipt"><col class="audit-col-project"><col class="audit-col-signals"><col class="audit-col-terms">
-                <col class="audit-col-network"><col class="audit-col-profile"><col class="audit-col-date"><col class="audit-col-review">
+                <col class="audit-col-network"><col class="audit-col-profile"><col class="audit-col-date"><col>
             </colgroup>
             <thead><tr>
                 <th scope="col">Comprovante</th><th scope="col">Projeto</th><th scope="col">Sinais</th><th scope="col">Aceite</th>
@@ -42,7 +42,7 @@
                 ?>
                 <tr>
                     <td>
-                        <code><?= $h($vote['receipt_code']) ?></code><br>
+                        <code class="audit-receipt"><?= $h($vote['receipt_code']) ?></code><br>
                         <span class="status-pill <?= $h($vote['status']) ?>"><?= $h(['valid' => 'Válido', 'review' => 'Em revisão', 'invalid' => 'Invalidado'][$vote['status']] ?? $vote['status']) ?></span>
                     </td>
                     <td><?= $h($vote['project_title']) ?><br><small><?= $h($vote['participant_name']) ?></small></td>

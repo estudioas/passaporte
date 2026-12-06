@@ -334,14 +334,18 @@
     min-width: 1040px;
     table-layout: fixed;
 }
-.audit-votes-table .audit-col-receipt { width: 12%; }
-.audit-votes-table .audit-col-project { width: 14%; }
-.audit-votes-table .audit-col-signals { width: 19%; }
-.audit-votes-table .audit-col-terms { width: 9%; }
-.audit-votes-table .audit-col-network { width: 14%; }
-.audit-votes-table .audit-col-profile { width: 12%; }
-.audit-votes-table .audit-col-date { width: 8%; }
-.audit-votes-table .audit-col-review { width: 12%; }
+.admin-panel .table-wrap code.audit-receipt {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+.audit-votes-table .audit-col-receipt { width: 13rem; }
+.audit-votes-table .audit-col-project { width: calc((100% - 13rem) * .1591); }
+.audit-votes-table .audit-col-signals { width: calc((100% - 13rem) * .2159); }
+.audit-votes-table .audit-col-terms { width: calc((100% - 13rem) * .1023); }
+.audit-votes-table .audit-col-network { width: calc((100% - 13rem) * .1591); }
+.audit-votes-table .audit-col-profile { width: calc((100% - 13rem) * .1364); }
+.audit-votes-table .audit-col-date { width: calc((100% - 13rem) * .0909); }
 .audit-votes-table th,
 .audit-votes-table td {
     padding-left: .6rem;

@@ -43,7 +43,7 @@ $statuses = ['valid' => 'Válido', 'review' => 'Em revisão', 'invalid' => 'Inva
                 <tr>
                     <td><?= date('d/m/Y H:i:s', $currentTime) ?></td>
                     <td><?= $gap === null ? '—' : $gap . ' s' ?></td>
-                    <td><code><?= $h($vote['receipt_code']) ?></code></td>
+                    <td><code class="audit-receipt"><?= $h($vote['receipt_code']) ?></code></td>
                     <td><?= $h($vote['device_description']) ?></td>
                     <td><?= $h($statuses[$vote['status']] ?? $vote['status']) ?></td>
                     <td><span class="risk risk-<?= $score >= 60 ? 'high' : ($score >= 30 ? 'medium' : 'low') ?>"><?= $score ?></span></td>
