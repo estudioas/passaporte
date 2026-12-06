@@ -342,7 +342,7 @@ final class PublicController
             Response::json([
                 'ok' => false,
                 'retry_after' => $retryAfter,
-                'message' => "Aguarde {$wait} e confirme novamente.",
+                'message' => "Atenção: houve várias confirmações de voto em pouco tempo nesta conexão. Aguarde {$wait} e confirme novamente. A pausa foi registrada na auditoria. Votos ligados a fraude comprovada poderão ser invalidados após análise.",
             ], 429);
         }
         if (!empty($result['voting_closed'])) {
