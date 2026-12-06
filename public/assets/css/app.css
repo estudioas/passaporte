@@ -328,3 +328,33 @@
     outline-offset: -3px;
   }
 }
+
+
+.table-wrap .audit-votes-table {
+    min-width: 1040px;
+    table-layout: fixed;
+}
+.audit-votes-table .audit-col-receipt { width: 12%; }
+.audit-votes-table .audit-col-project { width: 14%; }
+.audit-votes-table .audit-col-signals { width: 19%; }
+.audit-votes-table .audit-col-terms { width: 9%; }
+.audit-votes-table .audit-col-network { width: 14%; }
+.audit-votes-table .audit-col-profile { width: 12%; }
+.audit-votes-table .audit-col-date { width: 8%; }
+.audit-votes-table .audit-col-review { width: 12%; }
+.audit-votes-table th,
+.audit-votes-table td {
+    padding-left: .6rem;
+    padding-right: .6rem;
+}
+.audit-votes-table .audit-vote-signals {
+    display: grid;
+    gap: .3rem;
+    margin: .4rem 0 0;
+    padding-left: 1rem;
+    font-size: .71rem;
+    line-height: 1.4;
+}
+.audit-votes-table .audit-nowrap { white-space: nowrap; }
+.audit-votes-table .review-form input,
+.audit-votes-table .review-form select { padding: .5rem .45rem; }
