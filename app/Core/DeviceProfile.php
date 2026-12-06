@@ -38,10 +38,15 @@ final class DeviceProfile
         } elseif ($platform === 'Android' && preg_match('/Android ([1-9][0-9]{0,2})(?=[.; )])/i', $userAgent, $parts)
             && !preg_match('/Android 10; K\)/i', $userAgent)) {
             $platform .= ' ' . $parts[1];
-        } elseif ($platform === 'iOS' && preg_match('/(?:CPU(?: iPhone)? OS|iPhone OS) ([1-9][0-9]{0,2})_/i', $userAgent, $parts)) {
-            $platform .= ' ' . $parts[1];
         }
 
+        // Safari may freeze the iOS version in its user-agent. The device family is still useful when supplied.
+        $family = match (true) {
+            stripos($userAgent, 'iPhone') !== false => 'iPhone',
+            stripos($userAgent, 'iPad') !== false => 'iPad',
+            stripos($userAgent, 'iPod') !== false => 'iPod',
+            default => '',
+        };
         $model = trim((string) ($server['HTTP_SEC_CH_UA_MODEL'] ?? ''), '" ');
         if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9 ._+()\/-]{0,47}$/D', $model)) {
             $model = '';
@@ -60,6 +65,7 @@ final class DeviceProfile
             'type' => $type,
             'platform' => $platform,
             'browser' => $agent['browser'] === 'Outro' ? '' : $agent['browser'],
+            'family' => $model === '' ? $family : '',
             'model' => $model,
             'screen' => $screen,
         ], static fn (string $value): bool => $value !== '');
@@ -108,7 +114,7 @@ final class DeviceProfile
     private static function describe(array $profile): string
     {
         $parts = [];
-        foreach (['type', 'platform', 'browser', 'model', 'screen'] as $key) {
+        foreach (['type', 'platform', 'browser', 'family', 'model', 'screen'] as $key) {
             if (is_string($profile[$key] ?? null) && $profile[$key] !== '') {
                 $parts[] = $profile[$key];
             }
