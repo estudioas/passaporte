@@ -1,5 +1,6 @@
 <?php
 use App\Core\Security;
+use App\Core\VoteReview;
 
 $h = [Security::class, 'h'];
 $number = static fn (int $value): string => number_format($value, 0, ',', '.');
@@ -17,9 +18,19 @@ $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($
     <p>Uma sequência entra na fila quando reúne pelo menos <strong><?= $minVotes ?> votos registrados</strong>
         para o mesmo finalista, com o mesmo IP e a mesma assinatura de navegador, sem intervalo maior
         que <strong><?= $maxGap ?> minutos</strong> entre dois votos consecutivos. O mesmo critério vale para todos os finalistas ativos.</p>
-    <p>A fila começa pelas sequências com mais votos. Em caso de empate, aparecem primeiro as que têm
-        mais intervalos de até 60 segundos. A coluna de confirmações rápidas mostra quantos votos foram
+    <p>A fila começa pelos casos de <strong>revisão prioritária</strong>. São sequências de pelo menos
+        <?= VoteReview::PRIORITY_MIN_VOTES ?> votos para o mesmo finalista, com o mesmo IP e a mesma assinatura de navegador,
+        e até <?= VoteReview::PRIORITY_MAX_GAP_SECONDS ?> segundos entre cada par de votos consecutivos.
+        A fila mostra quantos votos compõem a maior sequência rápida e quanto tempo ela durou.</p>
+    <p>A coluna de confirmações rápidas mostra quantos votos foram
         confirmados entre 8 e 20 segundos após a abertura da página, quando esse tempo consta no log.</p>
+    <h3>Como conferir um caso</h3>
+    <ol>
+        <li>Abra o caso e confira os comprovantes e os intervalos em segundos. Horários exibidos só até o minuto podem esconder intervalos curtos.</li>
+        <li>No <a href="/admin/auditoria#eventos">log de eventos</a>, escolha o período e filtre pelo IP, se tiver acesso a ele. Confira os registros de voto repetido e de rejeição para identificar as tentativas efetivamente bloqueadas.</li>
+        <li>Considere se houve divulgação concentrada ou uso de rede compartilhada. Documente os registros conferidos, a evidência encontrada e a conclusão, mesmo que seja inconclusiva.</li>
+    </ol>
+    <p>Mais de 20 eventos no mesmo IP em 10 minutos podem incluir acessos e outras requisições. O motivo de um alerta deve ser conferido nos tipos de evento do log.</p>
     <h3>Quando um voto fica fora da apuração?</h3>
     <dl>
         <dt><strong>Sinalizado na fila</strong></dt>
@@ -63,12 +74,15 @@ $dateTime = static fn (string $value): string => date('d/m/Y H:i:s', strtotime($
         <form method="get" action="/admin/auditoria/revisao#simulacao">
             <input type="hidden" name="simular" value="1">
             <div class="table-wrap"><table>
-                <thead><tr><th scope="col">Simular retirada</th><th scope="col">Caso</th><th scope="col">Finalista</th><th scope="col">Primeiro e último voto</th><th scope="col">Votos registrados</th><th scope="col">Intervalos até 60 s</th><th scope="col">Confirmações de 8 a 20 s</th></tr></thead>
+                <thead><tr><th scope="col">Simular retirada</th><th scope="col">Caso</th><th scope="col">Triagem</th><th scope="col">Finalista</th><th scope="col">Primeiro e último voto</th><th scope="col">Votos registrados</th><th scope="col">Intervalos até 60 s</th><th scope="col">Confirmações de 8 a 20 s</th></tr></thead>
                 <tbody>
                 <?php foreach ($cases as $case): $id = (int) $case['case_id']; ?>
                     <tr>
                         <td><input type="checkbox" name="casos[]" value="<?= $id ?>" aria-label="Simular retirada do caso <?= $id ?>" <?= $selected === null || isset($selected[$id]) ? 'checked' : '' ?>></td>
                         <th scope="row"><a href="/admin/auditoria/revisao/caso?id=<?= $id ?>" aria-label="Ver votos do caso <?= $id ?>">#<?= $id ?></a></th>
+                        <td><?php if ($case['run_votes'] !== null): ?>
+                            <strong>Revisão prioritária</strong><br><small><?= (int) $case['run_votes'] ?> votos em <?= (int) $case['run_seconds'] ?> s</small>
+                        <?php else: ?>Conferência manual<?php endif; ?></td>
                         <td><?= $h($case['project_title']) ?></td>
                         <td><?= $dateTime($case['started_at']) ?><br><?= $dateTime($case['ended_at']) ?></td>
                         <td><?= $number((int) $case['case_votes']) ?><br><small><?= $number((int) $case['case_valid']) ?> válidos · <?= $number((int) $case['case_review']) ?> em revisão · <?= $number((int) $case['case_invalid']) ?> invalidados</small></td>

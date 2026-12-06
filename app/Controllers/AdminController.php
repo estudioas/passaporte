@@ -25,6 +25,7 @@ use Throwable;
 final class AdminController
 {
     private const HIGH_RISK = 'risk_score >= 60';
+    private const HIGH_RISK_CAMPAIGN = self::HIGH_RISK . ' AND created_at BETWEEN ? AND ?';
     private const HIGH_RISK_RECENT = self::HIGH_RISK . ' AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)';
 
     public function login(): void
@@ -77,7 +78,10 @@ final class AdminController
             $row['percentage'] = $total > 0 ? round(((int) $row['vote_count'] / $total) * 100, 1) : 0;
         }
         unset($row);
+        $campaignAlerts = $pdo->prepare('SELECT COUNT(*) FROM audit_events WHERE ' . self::HIGH_RISK_CAMPAIGN);
+        $campaignAlerts->execute(self::votingPeriod());
         $metrics = [
+            'high_risk_campaign' => (int) $campaignAlerts->fetchColumn(),
             'valid_votes' => $total,
             'received_votes' => (int) $pdo->query('SELECT COUNT(*) FROM votes')->fetchColumn(),
             'accesses_24h' => (int) $pdo->query('SELECT COUNT(*) FROM audit_events WHERE event_type = "http.request" AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)')->fetchColumn(),
@@ -751,6 +755,14 @@ final class AdminController
         View::render('admin/audit-risk-guide', ['title' => 'Como funciona a pontuação', 'user' => $user], 'admin/layout');
     }
 
+    private static function votingPeriod(): array
+    {
+        return [
+            (new \DateTimeImmutable((string) Config::get('campaign.voting_starts_at')))->format('Y-m-d H:i:s'),
+            (new \DateTimeImmutable((string) Config::get('campaign.voting_ends_at')))->format('Y-m-d H:i:s'),
+        ];
+    }
+
     public function audit(): void
     {
         $user = Auth::requirePermission('audit');
@@ -769,11 +781,15 @@ final class AdminController
         $eventType = is_string($_GET['event'] ?? null) ? mb_substr(trim($_GET['event']), 0, 100) : '';
         $ip = is_string($_GET['ip'] ?? null) ? trim($_GET['ip']) : '';
         $range = Analytics::range($_GET);
-        $highRiskRecent = ($_GET['alertas'] ?? null) === '24h';
+        $alertMode = $_GET['alertas'] ?? null;
+        $alertMode = in_array($alertMode, ['24h', 'campanha'], true) ? $alertMode : null;
         $eventHighRisk = ($_GET['event_risk'] ?? null) === 'high';
-        $where = $highRiskRecent ? [self::HIGH_RISK_RECENT] : ['created_at >= ?', 'created_at < ?'];
-        $params = $highRiskRecent ? [] : [$range['start'], $range['until']];
-        if ($eventHighRisk && !$highRiskRecent) {
+        [$where, $params] = match ($alertMode) {
+            '24h' => [[self::HIGH_RISK_RECENT], []],
+            'campanha' => [[self::HIGH_RISK_CAMPAIGN], self::votingPeriod()],
+            default => [['created_at >= ?', 'created_at < ?'], [$range['start'], $range['until']]],
+        };
+        if ($eventHighRisk && $alertMode === null) {
             $where[] = self::HIGH_RISK;
         }
         if ($eventType !== '') { $where[] = 'event_type = ?'; $params[] = $eventType; }
@@ -813,7 +829,7 @@ final class AdminController
             }
         }
         $chain = ($_GET['verify'] ?? '') === '1' ? Audit::verifyChain() : null;
-        View::render('admin/audit', compact('user', 'votes', 'events', 'chain', 'votePager', 'eventPager', 'range', 'eventType', 'ip', 'highRiskRecent', 'eventHighRisk', 'attemptedIds', 'finalistTitles', 'finalists', 'blockedByFinalist', 'blockedUnassigned') + ['title' => 'Auditoria', 'filters' => compact('status', 'risk')], 'admin/layout');
+        View::render('admin/audit', compact('user', 'votes', 'events', 'chain', 'votePager', 'eventPager', 'range', 'eventType', 'ip', 'alertMode', 'eventHighRisk', 'attemptedIds', 'finalistTitles', 'finalists', 'blockedByFinalist', 'blockedUnassigned') + ['title' => 'Auditoria', 'filters' => compact('status', 'risk')], 'admin/layout');
     }
 
     public function updateVote(): never

@@ -8,11 +8,15 @@ final class VoteReview
 {
     public const MIN_VOTES = 4;
     public const MAX_GAP_MINUTES = 10;
+    public const PRIORITY_MIN_VOTES = 5;
+    public const PRIORITY_MAX_GAP_SECONDS = 30;
 
     public static function report(): array
     {
         $minVotes = self::MIN_VOTES;
         $maxGapSeconds = self::MAX_GAP_MINUTES * 60;
+        $priorityMin = self::PRIORITY_MIN_VOTES;
+        $priorityGap = self::PRIORITY_MAX_GAP_SECONDS;
         // One SELECT keeps the baseline and all case counts on the same snapshot.
         $sql = <<<SQL
             WITH sequence AS (
@@ -28,6 +32,26 @@ final class VoteReview
                         ORDER BY confirmed_at, id ROWS UNBOUNDED PRECEDING
                     ) AS case_group
                 FROM sequence
+            ), rapid_votes AS (
+                SELECT grouped_votes.*, SUM(CASE WHEN gap_seconds IS NULL OR gap_seconds > {$priorityGap}
+                    THEN 1 ELSE 0 END) OVER (
+                        PARTITION BY ip_hash, user_agent_hash, finalist_id, case_group
+                        ORDER BY confirmed_at, id ROWS UNBOUNDED PRECEDING
+                    ) AS rapid_group
+                FROM grouped_votes
+            ), rapid_runs AS (
+                SELECT finalist_id, ip_hash, user_agent_hash, case_group,
+                    COUNT(*) AS run_votes, TIMESTAMPDIFF(SECOND, MIN(confirmed_at), MAX(confirmed_at)) AS run_seconds,
+                    MIN(id) AS run_id
+                FROM rapid_votes
+                GROUP BY finalist_id, ip_hash, user_agent_hash, case_group, rapid_group
+                HAVING COUNT(*) >= {$priorityMin}
+            ), ranked_runs AS (
+                SELECT rapid_runs.*, ROW_NUMBER() OVER (
+                    PARTITION BY ip_hash, user_agent_hash, finalist_id, case_group
+                    ORDER BY run_votes DESC, run_seconds ASC, run_id
+                ) AS run_rank
+                FROM rapid_runs
             ), cases AS (
                 SELECT g.finalist_id, g.ip_hash, g.user_agent_hash, g.case_group,
                     MIN(g.id) AS case_id, MIN(g.confirmed_at) AS started_at, MAX(g.confirmed_at) AS ended_at,
@@ -46,9 +70,12 @@ final class VoteReview
             )
             SELECT f.id AS finalist_id, f.project_title, COALESCE(o.valid_votes, 0) AS valid_votes,
                 c.case_id, c.started_at, c.ended_at, c.case_votes, c.case_valid,
-                c.case_review, c.case_invalid, c.quick_gaps, c.quick_confirmations
+                c.case_review, c.case_invalid, c.quick_gaps, c.quick_confirmations, r.run_votes, r.run_seconds
             FROM finalists f LEFT JOIN official o ON o.finalist_id = f.id
-            LEFT JOIN cases c ON c.finalist_id = f.id WHERE f.active = 1
+            LEFT JOIN cases c ON c.finalist_id = f.id
+            LEFT JOIN ranked_runs r ON r.finalist_id = c.finalist_id AND r.ip_hash <=> c.ip_hash
+                AND r.user_agent_hash <=> c.user_agent_hash AND r.case_group = c.case_group AND r.run_rank = 1
+            WHERE f.active = 1
             ORDER BY f.id, c.case_votes DESC, c.started_at, c.case_id
             SQL;
 
@@ -66,7 +93,8 @@ final class VoteReview
             }
         }
         usort($cases, static fn (array $a, array $b): int =>
-            ((int) $b['case_votes'] <=> (int) $a['case_votes'])
+            (($b['run_votes'] !== null) <=> ($a['run_votes'] !== null))
+            ?: ((int) $b['case_votes'] <=> (int) $a['case_votes'])
             ?: ((int) $b['quick_gaps'] <=> (int) $a['quick_gaps'])
             ?: ((int) $a['case_id'] <=> (int) $b['case_id'])
         );
