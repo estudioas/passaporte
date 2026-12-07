@@ -154,6 +154,68 @@ final class Analytics
         ];
     }
 
+    public static function voteNetworks(array $range, string $status, int $finalistId, string $group, int $page, bool $showIp): array
+    {
+        $where = ['confirmed_at >= ?', 'confirmed_at < ?'];
+        $args = [$range['start'], $range['until']];
+        if ($status !== 'all') {
+            $where[] = 'status = ?';
+            $args[] = $status;
+        }
+        if ($finalistId > 0) {
+            $where[] = 'finalist_id = ?';
+            $args[] = $finalistId;
+        }
+        $grouped = 'SELECT ip_hash, COUNT(*) AS vote_count, MIN(confirmed_at) AS first_vote, '
+            . 'MAX(confirmed_at) AS last_vote, MAX(audit_event_id) AS event_id '
+            . 'FROM votes WHERE ' . implode(' AND ', $where) . ' GROUP BY ip_hash';
+        $groupFilter = match ($group) {
+            'shared' => ' WHERE g.vote_count > 1',
+            'single' => ' WHERE g.vote_count = 1',
+            default => '',
+        };
+
+        return Database::transaction(static function (\PDO $pdo) use ($grouped, $groupFilter, $args, $group, $page, $showIp): array {
+            $stmt = $pdo->prepare(
+                'SELECT COUNT(*) AS unique_ips, COALESCE(SUM(vote_count), 0) AS votes, '
+                . 'COUNT(CASE WHEN vote_count > 1 THEN 1 END) AS shared_ips, '
+                . 'COALESCE(SUM(CASE WHEN vote_count > 1 THEN vote_count ELSE 0 END), 0) AS shared_votes '
+                . 'FROM (' . $grouped . ') g'
+            );
+            $stmt->execute($args);
+            $totals = array_map('intval', $stmt->fetch());
+            $matching = match ($group) {
+                'shared' => $totals['shared_ips'],
+                'single' => $totals['unique_ips'] - $totals['shared_ips'],
+                default => $totals['unique_ips'],
+            };
+            $size = 50;
+            $pages = max(1, (int) ceil($matching / $size));
+            $currentPage = max(1, min($page, $pages));
+            $offset = ($currentPage - 1) * $size;
+            $events = $showIp ? ' LEFT JOIN audit_events a ON a.id = g.event_id' : '';
+            $columns = $showIp ? ', a.metadata_json' : '';
+            $stmt = $pdo->prepare(
+                'SELECT g.ip_hash, g.vote_count, g.first_vote, g.last_vote' . $columns
+                . ' FROM (' . $grouped . ') g' . $events . $groupFilter
+                . ' ORDER BY g.vote_count DESC, g.last_vote DESC, g.ip_hash LIMIT ' . $size . ' OFFSET ' . $offset
+            );
+            $stmt->execute($args);
+            $rows = [];
+            foreach ($stmt->fetchAll() as $row) {
+                $metadata = json_decode((string) ($row['metadata_json'] ?? ''), true);
+                $private = $showIp ? Privacy::decrypt((string) ($metadata['network_encrypted'] ?? '')) : [];
+                $rows[] = [
+                    'label' => $private['ip'] ?? ('IP ' . substr($row['ip_hash'], 0, 12) . '…'),
+                    'vote_count' => (int) $row['vote_count'],
+                    'first_vote' => $row['first_vote'],
+                    'last_vote' => $row['last_vote'],
+                ];
+            }
+            return compact('totals', 'rows', 'matching', 'currentPage', 'pages');
+        });
+    }
+
     /**
      * Cumulative result history for the official voting period.
      * A selected range only changes the visible window; totals always accumulate

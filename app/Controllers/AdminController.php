@@ -663,7 +663,23 @@ final class AdminController
         $range = Analytics::range($_GET);
         $ready = Analytics::ready();
         $report = $ready ? Analytics::report($range) : [];
-        View::render('admin/analytics', compact('user', 'range', 'ready', 'report') + ['title' => 'Analytics'], 'admin/layout');
+        $networks = [];
+        if ($ready) {
+            $finalists = Database::connection()->query('SELECT id, project_title FROM finalists ORDER BY active DESC, sort_order, id')->fetchAll();
+            $finalistId = (int) filter_var($_GET['network_finalist'] ?? null, FILTER_VALIDATE_INT);
+            if (!in_array($finalistId, array_map('intval', array_column($finalists, 'id')), true)) {
+                $finalistId = 0;
+            }
+            $status = $_GET['network_status'] ?? 'valid';
+            $status = in_array($status, ['all', 'valid', 'review', 'invalid'], true) ? $status : 'valid';
+            $group = $_GET['network_group'] ?? 'all';
+            $group = in_array($group, ['all', 'single', 'shared'], true) ? $group : 'all';
+            $showIp = Auth::can('audit', $user) && Auth::can('view_ips', $user);
+            $page = (int) filter_var($_GET['network_page'] ?? null, FILTER_VALIDATE_INT);
+            $networks = Analytics::voteNetworks($range, $status, $finalistId, $group, $page, $showIp)
+                + compact('finalists', 'finalistId', 'status', 'group', 'showIp');
+        }
+        View::render('admin/analytics', compact('user', 'range', 'ready', 'report', 'networks') + ['title' => 'Analytics'], 'admin/layout');
     }
 
     public function exportAnalytics(): never
