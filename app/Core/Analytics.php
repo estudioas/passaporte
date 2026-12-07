@@ -216,6 +216,37 @@ final class Analytics
         });
     }
 
+    public static function oneVotePerIp(): array
+    {
+        $start = new DateTimeImmutable((string) Config::get('campaign.voting_starts_at'));
+        $end = new DateTimeImmutable((string) Config::get('campaign.voting_ends_at'));
+        $stmt = Database::connection()->prepare(<<<'SQL'
+            WITH ranked_votes AS (
+                SELECT v.finalist_id, ROW_NUMBER() OVER (
+                    PARTITION BY v.ip_hash ORDER BY v.confirmed_at, v.id
+                ) AS ip_position
+                FROM votes v JOIN finalists f ON f.id = v.finalist_id AND f.active = 1
+                WHERE v.status = 'valid' AND v.confirmed_at BETWEEN ? AND ?
+            )
+            SELECT f.project_title, COUNT(v.finalist_id) AS official,
+                COUNT(CASE WHEN v.ip_position = 1 THEN 1 END) AS simulated
+            FROM finalists f LEFT JOIN ranked_votes v ON v.finalist_id = f.id
+            WHERE f.active = 1
+            GROUP BY f.id, f.project_title
+            ORDER BY simulated DESC, f.id
+            SQL);
+        $stmt->execute([$start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s')]);
+        $rows = $stmt->fetchAll();
+        $official = array_sum(array_column($rows, 'official'));
+        $simulated = array_sum(array_column($rows, 'simulated'));
+        foreach ($rows as &$row) {
+            $row['official_pct'] = $official ? 100 * $row['official'] / $official : 0;
+            $row['simulated_pct'] = $simulated ? 100 * $row['simulated'] / $simulated : 0;
+        }
+        unset($row);
+        return compact('rows', 'official', 'simulated');
+    }
+
     /**
      * Cumulative result history for the official voting period.
      * A selected range only changes the visible window; totals always accumulate

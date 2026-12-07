@@ -11,7 +11,7 @@ $networkPage = static fn (int $page): string => '/admin/analytics?'
     . http_build_query($networkQuery + ['network_page' => $page]) . '#votos-por-rede';
 ?>
 <section class="admin-panel" id="votos-por-rede">
-    <div class="panel-heading"><h2>Votos por rede</h2></div>
+    <div class="panel-heading"><h2>Votos por rede</h2><a href="#simulacao-por-ip">Ver simulação de um voto por IP ↓</a></div>
     <p class="analytics-note">Os votos são agrupados pelo IP registrado. Um IP compartilhado pode corresponder a vários aparelhos ou pessoas.</p>
     <form class="filter-bar" method="get" action="/admin/analytics#votos-por-rede">
         <label>De<input type="date" name="start" value="<?= $h($range['start']) ?>" required></label>
@@ -67,4 +67,24 @@ $networkPage = static fn (int $page): string => '/admin/analytics?'
             <?php if ($networks['currentPage'] < $networks['pages']): ?><a href="<?= $h($networkPage($networks['currentPage'] + 1)) ?>">Próxima →</a><?php endif; ?>
         </div>
     </nav>
+</section>
+
+<section class="admin-panel" id="simulacao-por-ip">
+    <?php $simulation = $networks['simulation']; ?>
+    <div class="panel-heading"><div><span>Cenário hipotético · campanha inteira</span><h2>Simulação de um voto por IP</h2></div></div>
+    <p>Em cada IP, a simulação considera apenas o primeiro voto válido da campanha, mesmo quando os votos daquele IP foram para finalistas diferentes. Em caso de mesmo horário, vale a ordem de registro. A apuração oficial segue como referência.</p>
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Finalista</th><th scope="col">Votos oficiais</th><th scope="col">Votos na simulação</th><th scope="col">Votos a menos na simulação</th></tr></thead>
+        <tbody>
+        <?php foreach ($simulation['rows'] as $row): ?>
+            <tr>
+                <th scope="row"><?= $h($row['project_title']) ?></th>
+                <td><?= $n($row['official']) ?> (<?= number_format($row['official_pct'], 2, ',', '.') ?>%)</td>
+                <td><strong><?= $n($row['simulated']) ?></strong> (<?= number_format($row['simulated_pct'], 2, ',', '.') ?>%)</td>
+                <td><?= $n($row['official'] - $row['simulated']) ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+        <tfoot><tr><th scope="row">Total</th><td><?= $n($simulation['official']) ?></td><td><?= $n($simulation['simulated']) ?></td><td><?= $n($simulation['official'] - $simulation['simulated']) ?></td></tr></tfoot>
+    </table></div>
 </section>

@@ -677,7 +677,8 @@ final class AdminController
             $showIp = Auth::can('audit', $user) && Auth::can('view_ips', $user);
             $page = (int) filter_var($_GET['network_page'] ?? null, FILTER_VALIDATE_INT);
             $networks = Analytics::voteNetworks($range, $status, $finalistId, $group, $page, $showIp)
-                + compact('finalists', 'finalistId', 'status', 'group', 'showIp');
+                + compact('finalists', 'finalistId', 'status', 'group', 'showIp')
+                + ['simulation' => Analytics::oneVotePerIp()];
         }
         View::render('admin/analytics', compact('user', 'range', 'ready', 'report', 'networks') + ['title' => 'Analytics'], 'admin/layout');
     }
