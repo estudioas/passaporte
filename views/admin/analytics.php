@@ -1,6 +1,6 @@
 <?php use App\Core\Security; $h = [Security::class, 'h']; $n = static fn ($v) => number_format((float) $v, 0, ',', '.'); ?>
 <?php if (!$ready): ?><section class="admin-panel"><h2>Não foi possível iniciar o analytics</h2><p>O banco precisa permitir a criação da tabela de analytics. Os demais recursos continuam disponíveis.</p></section><?php else: ?>
-<section class="admin-panel"><div class="panel-heading"><div><span>Audiência do site</span><h2>Visitas, conteúdo e origens</h2></div><?php if (\App\Core\Auth::can('audit', $user)): ?><a href="/admin/auditoria">Consultar logs e IPs →</a><?php endif; ?><a href="#votos-por-rede">Votos por rede ↓</a></div>
+<section class="admin-panel"><div class="panel-heading"><div><span>Audiência do site</span><h2>Visitas, conteúdo e origens</h2></div><?php if (\App\Core\Auth::can('audit', $user)): ?><a href="/admin/auditoria">Consultar logs e IPs →</a><?php endif; ?><a href="#votos-por-rede">Votos por rede ↓</a> <a href="#votos-por-configuracao">Configurações semelhantes ↓</a></div>
 <form class="filter-bar" method="get"><label>De<input type="date" name="start" value="<?= $h($range['start']) ?>" required></label><label>Até<input type="date" name="end" value="<?= $h($range['end']) ?>" required></label><button class="button secondary small">Aplicar período</button><a href="/admin/analytics?start=<?= date('Y-m-d') ?>&amp;end=<?= date('Y-m-d') ?>">Hoje</a><a href="/admin/analytics?start=<?= date('Y-m-d', strtotime('-6 days')) ?>&amp;end=<?= date('Y-m-d') ?>">7 dias</a><a href="/admin/analytics">30 dias</a><a href="/admin/analytics/exportar?<?= $h(http_build_query(['start' => $range['start'], 'end' => $range['end']])) ?>">Exportar resumo CSV</a></form>
 <p class="analytics-note">Coleta iniciada em <?= $h($report['started']) ?>. Horário de Brasília. Navegação administrativa e robôs identificados são excluídos. Visitantes são estimados por navegador; não representam pessoas identificadas.</p></section>
 <section class="metric-grid">
@@ -14,6 +14,7 @@
 <article><span>Cidade não informada</span><strong><?= $n($report['unknown_city']) ?></strong><small>visualizações sem localização municipal</small></article>
 </section>
 <?php require __DIR__ . '/analytics-networks.php'; ?>
+<?php require __DIR__ . '/analytics-configurations.php'; ?>
 <?php $regional = $report['regional_votes']; $topState = $regional['top_state']; $topCity = $regional['top_city']; $evolution = $report['vote_evolution']; ?>
 <section class="admin-panel vote-evolution-panel" data-vote-evolution data-evolution-url="/admin/analytics/evolucao-votos">
 <div class="panel-heading"><div><span>Evolução da apuração</span><h2 data-vote-evolution-heading>Curva diária dos resultados</h2></div><small data-vote-evolution-period><?= date('d/m/Y', strtotime($evolution['range_start'])) ?> a <?= date('d/m/Y', strtotime($evolution['range_end'])) ?></small></div>

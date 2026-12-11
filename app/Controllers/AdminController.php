@@ -20,6 +20,7 @@ use App\Core\Settings;
 use App\Core\Turnstile;
 use App\Core\View;
 use App\Core\VoteReview;
+use App\Core\VoteConfigurations;
 use App\Core\VoteCooldown;
 use RuntimeException;
 use Throwable;
@@ -663,7 +664,7 @@ final class AdminController
         $range = Analytics::range($_GET);
         $ready = Analytics::ready();
         $report = $ready ? Analytics::report($range) : [];
-        $networks = [];
+        $networks = $configurations = [];
         if ($ready) {
             $finalists = Database::connection()->query('SELECT id, project_title FROM finalists ORDER BY active DESC, sort_order, id')->fetchAll();
             $finalistId = (int) filter_var($_GET['network_finalist'] ?? null, FILTER_VALIDATE_INT);
@@ -679,8 +680,19 @@ final class AdminController
             $networks = Analytics::voteNetworks($range, $status, $finalistId, $group, $page, $showIp)
                 + compact('finalists', 'finalistId', 'status', 'group', 'showIp')
                 + ['simulation' => Analytics::oneVotePerIp()];
+            $configurationFinalist = (int) filter_var($_GET['configuration_finalist'] ?? null, FILTER_VALIDATE_INT);
+            $configurationStatus = $_GET['configuration_status'] ?? 'valid';
+            $configurationGroup = $_GET['configuration_group'] ?? 'shared';
+            $configurationFilters = [
+                'finalist' => in_array($configurationFinalist, array_map('intval', array_column($finalists, 'id')), true) ? $configurationFinalist : 0,
+                'status' => in_array($configurationStatus, ['all', 'valid', 'review', 'invalid'], true) ? $configurationStatus : 'valid',
+                'group' => in_array($configurationGroup, ['all', 'single', 'shared'], true) ? $configurationGroup : 'shared',
+                'page' => (int) filter_var($_GET['configuration_page'] ?? null, FILTER_VALIDATE_INT),
+            ];
+            $configurations = VoteConfigurations::report($range, $configurationFilters)
+                + ['filters' => $configurationFilters, 'finalists' => $finalists];
         }
-        View::render('admin/analytics', compact('user', 'range', 'ready', 'report', 'networks') + ['title' => 'Analytics'], 'admin/layout');
+        View::render('admin/analytics', compact('user', 'range', 'ready', 'report', 'networks', 'configurations') + ['title' => 'Analytics'], 'admin/layout');
     }
 
     public function exportAnalytics(): never

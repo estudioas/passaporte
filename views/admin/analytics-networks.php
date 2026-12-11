@@ -7,13 +7,19 @@ $networkQuery = [
     'network_status' => $networks['status'],
     'network_group' => $networks['group'],
 ];
+$configurationQuery = [
+    'configuration_finalist' => $configurations['filters']['finalist'],
+    'configuration_status' => $configurations['filters']['status'],
+    'configuration_group' => $configurations['filters']['group'],
+];
 $networkPage = static fn (int $page): string => '/admin/analytics?'
-    . http_build_query($networkQuery + ['network_page' => $page]) . '#votos-por-rede';
+    . http_build_query($networkQuery + $configurationQuery + ['network_page' => $page]) . '#votos-por-rede';
 ?>
 <section class="admin-panel" id="votos-por-rede">
     <div class="panel-heading"><h2>Votos por rede</h2><a href="#simulacao-por-ip">Ver simulação de um voto por IP ↓</a></div>
     <p class="analytics-note">Os votos são agrupados pelo IP registrado. Um IP compartilhado pode corresponder a vários aparelhos ou pessoas.</p>
     <form class="filter-bar" method="get" action="/admin/analytics#votos-por-rede">
+        <?php foreach ($configurationQuery as $key => $value): ?><input type="hidden" name="<?= $h($key) ?>" value="<?= $h((string) $value) ?>"><?php endforeach; ?>
         <label>De<input type="date" name="start" value="<?= $h($range['start']) ?>" required></label>
         <label>Até<input type="date" name="end" value="<?= $h($range['end']) ?>" required></label>
         <label>Finalista
